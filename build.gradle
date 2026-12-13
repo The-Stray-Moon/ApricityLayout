@@ -1,0 +1,86 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'com.sighs'
+version = providers.gradleProperty('version').orElse('0.2.0').get()
+
+base {
+    archivesName = 'apricitylayout'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    withSourcesJar()
+    withJavadocJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+apply from: 'wpt/wpt.gradle'
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 8
+}
+
+tasks.named('javadoc', Javadoc).configure {
+    include 'com/sighs/apricitylayout/api/**'
+    classpath += sourceSets.main.output
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+}
+
+publishing {
+    repositories {
+        def isSnapshot = project.version.toString().toLowerCase().contains('snapshot')
+        def publishUrl = isSnapshot
+                ? 'https://maven.sighs.cc/repository/maven-snapshots/'
+                : 'https://maven.sighs.cc/repository/maven-releases/'
+
+        maven {
+            name = 'remoteRepo'
+            url = uri(publishUrl)
+            credentials {
+                username = System.getenv('SIGHS_PUBLISH_USER')
+                password = System.getenv('SIGHS_PUBLISH_PASSWORD')
+            }
+        }
+    }
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            groupId = 'com.sighs'
+            artifactId = 'apricitylayout'
+        }
+    }
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+jar {
+    from('LICENSE') { into 'META-INF' }
+    manifest {
+        attributes(
+                'Automatic-Module-Name': 'com.sighs.apricitylayout',
+                'Implementation-Title': 'ApricityLayout',
+                'Implementation-Version': project.version
+        )
+    }
+}

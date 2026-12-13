@@ -1,0 +1,16 @@
+{
+  "name": "apricitylayout-wpt",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "fetch": "node tools/fetch.mjs",
+    "capture": "node tools/capture.mjs",
+    "capture:smoke": "node tools/capture.mjs --smoke"
+  },
+  "dependencies": {
+    "playwright": "1.56.1"
+  }
+}

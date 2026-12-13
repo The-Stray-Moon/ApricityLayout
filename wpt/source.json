@@ -1,0 +1,37 @@
+{
+  "revision": "a6f29b0bedaf3f1edba7b6739127fe8e713bfcb3",
+  "archiveSha256": "fc6a53ce91c7f402dfdb8645e6c6c01734a7bdc0d9f0a02bf42e17917e7102d0",
+  "modules": [
+    "css-flexbox",
+    "css-grid",
+    "css-position",
+    "css-sizing",
+    "css-box",
+    "css-align",
+    "CSS2",
+    "css-tables",
+    "css-inline",
+    "css-text",
+    "css-writing-modes"
+  ],
+  "environment": {
+    "chromium": "141.0.7390.37",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "dpr": 1,
+    "locale": "en-US",
+    "timezone": "UTC",
+    "defaultFontSize": 16,
+    "font": "Ahem",
+    "fontSha256": "b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b8448",
+    "playwright": "1.56.1",
+    "colorScheme": "light",
+    "reducedMotion": "reduce",
+    "media": "screen",
+    "captureTimeoutMs": 10000
+  },
+  "corpusSha256": "4eabef3719c4f7ac7691911793c1ca522e24b3a041337c0508dd3835f941ffee",
+  "upstream": "https://github.com/web-platform-tests/wpt"
+}

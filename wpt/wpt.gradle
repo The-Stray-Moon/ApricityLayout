@@ -1,0 +1,30 @@
+sourceSets {
+    wpt {
+        java.srcDirs = ['wpt/java']
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+dependencies {
+    wptImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+['wptTest', 'wptReport', 'wptVerify', 'wptSelfTest'].each { taskName ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        description = [
+                wptTest: 'Replay offline WPT fixtures and report compatibility changes.',
+                wptReport: 'Generate JSON and Markdown reports from a fresh offline replay.',
+                wptVerify: 'Fail on WPT regressions, infrastructure failures or timeouts.',
+                wptSelfTest: 'Check the WPT comparator with a controlled geometry error.'
+        ][taskName]
+        classpath = sourceSets.wpt.runtimeClasspath
+        mainClass = 'com.sighs.apricitylayout.wpt.Runner'
+        workingDir = file('wpt')
+        args taskName
+        ['wptModule', 'wptCase', 'wptTolerance', 'wptTimeoutMs', 'wptSmoke', 'wptBaseline'].each { key ->
+            if (project.hasProperty(key)) systemProperty key, project.property(key)
+        }
+    }
+}
