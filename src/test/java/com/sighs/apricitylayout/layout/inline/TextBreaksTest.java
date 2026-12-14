@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static java.util.Arrays.asList;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,6 +57,31 @@ class TextBreaksTest {
         assertEquals(6, text.minWidth());
         text.content = "中文 文";
         assertEquals(asList("中文", "文"), text.wrap(1).lines());
+    }
+
+    @Test
+    void cjkClosingPunctuationStaysWithThePreviousLine() {
+        Glyphs text = new Glyphs("你好，世界");
+        assertEquals(asList("你", "好，", "世界"), text.wrap(2).lines());
+        assertArrayEquals(new int[]{0, 1, 3}, text.wrap(2).starts());
+    }
+
+    @Test
+    void cjkOpeningPunctuationDoesNotRemainAtTheEndOfALine() {
+        Glyphs text = new Glyphs("你好（世界");
+        assertEquals(asList("你好", "（世", "界"), text.wrap(2).lines());
+        assertArrayEquals(new int[]{0, 2, 4}, text.wrap(2).starts());
+
+        text.content = "甲乙（丙丁";
+        assertEquals(asList("甲乙", "（丙丁"), text.wrap(3).lines());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"。", "！", "？", "、", "；", "：", "）", "》", "】", "』", "」", "’", "”"})
+    void commonClosingPunctuationNeverStartsALine(String punctuation) {
+        Glyphs text = new Glyphs("甲乙" + punctuation + "丙丁");
+        List<String> lines = text.wrap(2).lines();
+        assertEquals(asList("甲", "乙" + punctuation, "丙丁"), lines);
     }
 
     @ParameterizedTest

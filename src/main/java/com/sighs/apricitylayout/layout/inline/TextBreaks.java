@@ -58,7 +58,40 @@ final class TextBreaks {
 
     private static boolean opportunity(InlineContent text, int previous, int next) {
         if (text.hyphenBreak && (previous == '-' || previous == 0x2010)) return true;
-        return text.wordBreak != WordBreak.KEEP_ALL && (cjk(previous) || cjk(next));
+        if (text.wordBreak == WordBreak.KEEP_ALL) return false;
+        // Unicode line breaking forbids a closing mark at the start of a line and
+        // an opening mark at the end of a line.  CJK text commonly has no spaces,
+        // so these checks must run before the script-based break opportunity.
+        if (closingPunctuation(next) || openingPunctuation(previous)) return false;
+        return cjk(previous) || cjk(next);
+    }
+
+    private static boolean closingPunctuation(int cp) {
+        int type = Character.getType(cp);
+        if (type == Character.END_PUNCTUATION || type == Character.FINAL_QUOTE_PUNCTUATION)
+            return true;
+        // ASCII punctuation that must not become the first character of a line.
+        if (",.!?;:%'\"".indexOf(cp) >= 0) return true;
+        // CJK punctuation and full-width closing marks.
+        return cp == 0x00BB || cp == 0x2019 || cp == 0x201D || cp == 0x203A
+                || cp == 0x3001 || cp == 0x3002 || cp == 0xFF0C || cp == 0xFF0E
+                || cp == 0xFF01 || cp == 0xFF1F || cp == 0xFF1A || cp == 0xFF1B
+                || cp == 0x3009 || cp == 0x300B || cp == 0x300D || cp == 0x300F
+                || cp == 0x3011 || cp == 0x3015 || cp == 0x3017 || cp == 0x3019
+                || cp == 0x301B || cp == 0x301E || cp == 0x301F || cp == 0x3005;
+    }
+
+    private static boolean openingPunctuation(int cp) {
+        int type = Character.getType(cp);
+        if (type == Character.START_PUNCTUATION || type == Character.INITIAL_QUOTE_PUNCTUATION)
+            return true;
+        // ASCII quotes are ambiguous. Treating both sides as non-breaking
+        // keeps a quote pair together in mixed CJK and Latin text.
+        if ("([{<'\"".indexOf(cp) >= 0) return true;
+        return cp == 0x00AB || cp == 0x2018 || cp == 0x201C || cp == 0x2039
+                || cp == 0x3008 || cp == 0x300A || cp == 0x300C || cp == 0x300E
+                || cp == 0x3010 || cp == 0x3014 || cp == 0x3016 || cp == 0x3018
+                || cp == 0x301A || cp == 0xFF08 || cp == 0xFF3B || cp == 0xFF5B;
     }
 
     private static boolean cjk(int cp) {
