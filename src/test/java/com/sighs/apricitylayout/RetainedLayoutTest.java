@@ -791,6 +791,36 @@ class RetainedLayoutTest {
         assertEquals(10, box(cell).y());
     }
 
+    @Test void autoHeightColumnMeasuresTextAtItsUsedCrossWidth() {
+        for (FlexStyle.Wrap wrap : FlexStyle.Wrap.values()) {
+            FlexStyle column = FlexStyle.builder().direction(FlexStyle.Direction.COLUMN)
+                    .wrap(wrap).rowGap(px(3)).build();
+            NodeId owner = child(root, LayoutStyle.builder().display(Display.FLEX).width(px(25)).flex(column));
+            NodeId paragraph = child(owner, LayoutStyle.builder().maxWidth(px(15)));
+            tree.setInlineContentProvider(paragraph, key -> new Monospace("aa bb cc dd"));
+            NodeId footer = child(owner, fixed(10, 7));
+            layout();
+            assertEquals(40, box(paragraph).height(), wrap.toString());
+            assertEquals(50, box(owner).height(), wrap.toString());
+            assertEquals(43, box(footer).y() - box(owner).y(), wrap.toString());
+        }
+    }
+
+    @Test void columnDirectTextWrapsWhileNowrapAndUnconstrainedNaturalStaySingleLine() {
+        FlexStyle column = FlexStyle.builder().direction(FlexStyle.Direction.COLUMN).build();
+        NodeId owner = child(root, LayoutStyle.builder().display(Display.FLEX).width(px(15)).flex(column));
+        tree.setInlineContentProvider(owner, key -> new Monospace("aa bb cc dd"));
+        NodeId nowrap = child(root, LayoutStyle.builder().display(Display.FLEX).width(px(15)).flex(column));
+        tree.setInlineContentProvider(nowrap, key -> new Monospace("aa bb cc dd", WhiteSpace.NOWRAP));
+        NodeId natural = child(root, LayoutStyle.builder().display(Display.INLINE_FLEX).flex(column));
+        tree.setInlineContentProvider(natural, key -> new Monospace("aa bb cc dd"));
+        assertEquals(10, tree.unconstrainedNatural(natural, false).height());
+        layout();
+        assertEquals(40, box(owner).height());
+        assertEquals(4, tree.directTextLayouts(owner).get(0).wrapped().lines().size());
+        assertEquals(10, box(nowrap).height());
+    }
+
     private static final class Monospace extends InlineContent {
         Monospace(String value) { this(value, WhiteSpace.NORMAL); }
         Monospace(String value, WhiteSpace mode) { super(value, 10, mode); }

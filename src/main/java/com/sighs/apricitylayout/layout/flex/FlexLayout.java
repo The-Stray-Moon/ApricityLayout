@@ -677,8 +677,18 @@ public final class FlexLayout {
 
     public static double autoContentHeightAtWidth(LayoutNode element, double width, double fallback) {
         FlexLayout flex = of(element);
-        return flex.flexDirection.contains("row") && !flex.flexWrap.is("wrap")
-                ? computeRowCrossSizeAtMainSize(element, width) : fallback;
+        if (flex.flexDirection.contains("row") && !flex.flexWrap.is("wrap")) {
+            return computeRowCrossSizeAtMainSize(element, width);
+        }
+        if (flex.flexDirection.contains("column") && !columnWrapActive(element, flex)) {
+            return computeColumnMainSizeAtCrossSize(element, width);
+        }
+        return fallback;
+    }
+
+    private static boolean columnWrapActive(LayoutNode parent, FlexLayout flex) {
+        return flexWraps(flex) && flex.flexDirection.contains("column")
+                && resolveWrappedColumnAvailableHeight(parent) > 0;
     }
 
     public static boolean usesContentBasedAutoWidth(LayoutNode element, boolean allowAssignment) {
@@ -855,7 +865,8 @@ public final class FlexLayout {
 
     private static Size measureNaturalFlexItem(LayoutNode parent, LayoutNode item, FlexLayout flex) {
         if (parent == null || item == null || flex == null || !flex.flexDirection.contains("column")
-                || flexWraps(flex) || !shouldStretchCrossAxis(item, parent)) {
+                || !flex.sourceStyle.inlineAxis(true)
+                || columnWrapActive(parent, flex)) {
             return Sizing.natural(item);
         }
 
@@ -865,12 +876,50 @@ public final class FlexLayout {
                 : Box.of(parent).innerSize().width();
         if (parentContentWidth <= 0) return Sizing.natural(item);
 
-        Box itemBox = Box.of(item);
-        double itemContentWidth = parentContentWidth
-                - itemBox.getMarginHorizontal()
-                - itemBox.getBorderHorizontal()
-                - itemBox.getPaddingHorizontal();
-        return Sizing.naturalAtContentWidth(item, Math.max(0, itemContentWidth));
+        return measureColumnItemAtCrossWidth(parent, item, parentContentWidth);
+    }
+
+    private static Size measureColumnItemAtCrossWidth(LayoutNode parent, LayoutNode item, double availableCross) {
+        double constrainedCross = Math.max(0, availableCross);
+        Box box = Box.of(item);
+        FlowStyle style = item.getComputedStyle();
+        double horizontalBox = box.getBorderHorizontal() + box.getPaddingHorizontal();
+        double availableContent = Math.max(0, constrainedCross - box.getMarginHorizontal() - horizontalBox);
+        Double explicitWidth = style.widthLength().resolve(constrainedCross);
+        double targetContentWidth;
+        if (explicitWidth != null) {
+            targetContentWidth = Math.max(0, explicitWidth - (style.isBorderBox() ? horizontalBox : 0));
+        } else if (shouldStretchCrossAxis(item, parent)) {
+            targetContentWidth = availableContent;
+        } else {
+            Size natural = Sizing.natural(item);
+            double naturalContent = Math.max(0, natural.width() - horizontalBox);
+            if (!style.minWidthLength().hasNumber() && !style.maxWidthLength().hasNumber()
+                    && availableContent + 0.0001d >= naturalContent) return natural;
+            targetContentWidth = Math.min(naturalContent, availableContent);
+        }
+        targetContentWidth = Sizing.clampContentExtent(targetContentWidth,
+                item.usesOuterSizeLimits() ? horizontalBox : 0,
+                style.minWidthLength(), style.maxWidthLength(), constrainedCross, true);
+        return Sizing.naturalAtContentWidth(item, targetContentWidth);
+    }
+
+    private static double computeColumnMainSizeAtCrossSize(LayoutNode parent, double availableCross) {
+        double width = Math.max(0, availableCross);
+        List<FlexParticipant> participants = buildParticipants(parent, getFlowItems(parent.children()), width);
+        double height = 0;
+        for (FlexParticipant participant : participants) {
+            LayoutNode item = participant.element();
+            if (item == null) {
+                height += participant.size().height();
+            } else {
+                Size measured = measureColumnItemAtCrossWidth(parent, item, width);
+                double base = resolveFlexBaseMainSize(item, parent, true,
+                        measured.height() + Box.of(item).getMarginVertical());
+                height += Math.max(resolveMinMainSize(item, true, base), Math.min(resolveMaxMainSize(item, true), base));
+            }
+        }
+        return height + resolveMainAxisGap(parent) * Math.max(0, participants.size() - 1);
     }
 
     public static double computeRowCrossSizeAtMainSize(LayoutNode parent, double availableMain) {
@@ -1297,7 +1346,8 @@ public final class FlexLayout {
      */
     private static double resolveWrappedColumnAvailableHeight(LayoutNode parent) {
         if (parent == null) return 0;
-        if (parent.size.get() != null && !Sizing.isNaturalMeasurementContext())
+        if (parent.size.get() != null && !Sizing.isNaturalMeasurementContext()
+                && !Sizing.indefiniteColumnHeight(parent))
             return Box.of(parent).innerSize().height();
 
         FlowStyle style = parent.getComputedStyle();
@@ -1830,10 +1880,8 @@ public final class FlexLayout {
      * 1) 自然测量：仅 naturalAtContentWidth 的定宽测量语境返回该宽度——
      * 无约束自然测量 = max-content = 不换行（否则文本按容器宽折行、容器内容宽
      * 又被折行后文本影响，形成循环）；
-     * 2) 父容器正在 resolve 自身尺寸时不换行（computeRowCrossSizeAtMainSize
-     * 通过 buildParticipants 的 override 显式给定宽度）；
-     * 3) 非 row 方向不换行（column 主轴是高，文本宽不受主轴约束）；
-     * 4) 其余（父已解析）按容器内容宽换行。
+     * 2) 父容器正在 resolve 自身尺寸时不换行，主轴和交叉轴测量通过 override 给定宽度；
+     * 3) 其余（父已解析）按容器内容宽换行。
      * MVP 偏差：混排时文本按容器全宽换行（浏览器是 shrink 后按实际分得宽度
      * 折行）；多个匿名项各自按容器全宽折行、彼此不感知。
      */
@@ -1844,7 +1892,6 @@ public final class FlexLayout {
             return contextWidth == null ? 0 : Math.max(0, contextWidth);
         }
         if (Sizing.isResolving(parent)) return 0;
-        if (!FlexLayout.of(parent).flexDirection.contains("row")) return 0;
         double width = Box.of(parent).innerSize().width();
         return width > 0 ? width : 0;
     }
