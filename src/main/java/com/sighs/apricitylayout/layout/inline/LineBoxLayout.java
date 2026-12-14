@@ -18,80 +18,63 @@ import java.util.List;
 public final class LineBoxLayout {
     private LineBoxLayout() {}
 
-    private static boolean isSpace(char c, WhiteSpace mode) {
+    static boolean isSpace(char c, WhiteSpace mode) {
         if (c == ' ' || c == '\t') return true;
         if (!mode.collapses()) return false;
         if (c == '\f' || c == '\u000B') return true;
         return mode != WhiteSpace.PRE_LINE && (c == '\r' || c == '\n');
     }
 
-    private static int skipSpaces(String text, int start, WhiteSpace mode) {
+    static int skipSpaces(String text, int start, WhiteSpace mode) {
         while (start < text.length() && isSpace(text.charAt(start), mode)) start++;
         return start;
     }
 
-    private static int wordEnd(String text, int start, WhiteSpace mode) {
-        int end = start;
-        while (end < text.length()) {
-            char c = text.charAt(end);
-            if (c == '\r' || c == '\n' || isSpace(c, mode)) break;
-            end++;
-        }
-        return end;
-    }
-
-    private static String lineText(String text, int start, int end, WhiteSpace mode) {
+    static String lineText(String text, int start, int end, WhiteSpace mode) {
         String line = text.substring(start, end);
         return mode.collapses() ? InlineLayout.collapseInlineSpaces(line) : line;
     }
 
     public static double minimum(InlineContent glyphs, String text, int start) {
         WhiteSpace mode = glyphs.whiteSpace;
-        int end = mode.allowsSoftWrap() ? wordEnd(text, start, mode) : first(glyphs, text, start, 0).end();
+        if (mode.collapses()) start = skipSpaces(text, start, mode);
+        LineBreak line = TextBreaks.line(glyphs, text, start, 0, true);
+        int end = line.end();
+        // Preserved trailing spaces may hang over a float without moving the word below it.
+        if (mode == WhiteSpace.PRE_WRAP) while (end > start && isSpace(text.charAt(end - 1), mode)) end--;
         return glyphs.width(lineText(text, start, end, mode));
     }
 
     public static LineBreak first(InlineContent glyphs, String text, int start, double available) {
-        WhiteSpace mode = glyphs.whiteSpace;
-        boolean softWrap = mode.allowsSoftWrap() && available > 0 && Double.isFinite(available);
-        if (mode.collapses()) start = skipSpaces(text, start, mode);
-        // Keep both cursors in the source string. A skipped separator can span multiple
-        // characters even when it paints as a single space or a single line break.
-        int end = start;
-        int next = start;
-        while (next < text.length()) {
-            int word = wordEnd(text, next, mode);
-            int after = mode == WhiteSpace.BREAK_SPACES && word < text.length() && isSpace(text.charAt(word), mode)
-                    ? word + 1 : skipSpaces(text, word, mode);
-            int fitEnd = mode == WhiteSpace.BREAK_SPACES ? after : word;
-            if (softWrap && next > start && glyphs.width(lineText(text, start, fitEnd, mode)) > available) {
-                return new LineBreak(end, next);
-            }
-            end = mode.collapses() ? word : after;
-            next = after;
-            if (next == text.length()) break;
-            char c = text.charAt(next);
-            if (c == '\r' || c == '\n') {
-                next++;
-                if (c == '\r' && next < text.length() && text.charAt(next) == '\n') next++;
-                break;
-            }
-        }
-        return new LineBreak(end, next);
+        if (glyphs.whiteSpace.collapses()) start = skipSpaces(text, start, glyphs.whiteSpace);
+        return TextBreaks.line(glyphs, text, start, available, false);
     }
 
     public static WrappedText wrap(InlineContent glyphs, double available) {
+        return wrap(glyphs, available, false);
+    }
+
+    public static WrappedText minContentWrap(InlineContent glyphs) {
+        return wrap(glyphs, 0, true);
+    }
+
+    private static WrappedText wrap(InlineContent glyphs, double available, boolean minimum) {
         List<String> lines = new ArrayList<>();
         List<Integer> starts = new ArrayList<>();
-        String content = glyphs.content;
+        String content = glyphs.content == null ? "" : glyphs.content;
         WhiteSpace mode = glyphs.whiteSpace;
         int start = 0;
         double maximum = 0;
         do {
             if (mode.collapses()) start = skipSpaces(content, start, mode);
             if (start == content.length() && !lines.isEmpty()) break;
-            LineBreak line = available > 0 && mode.allowsSoftWrap() ? glyphs.first(content, start, available)
-                    : first(glyphs, content, start, 0);
+            LineBreak line;
+            if (available > 0 && mode.allowsSoftWrap()) {
+                double limit = lines.isEmpty() ? Math.max(Double.MIN_VALUE, available - glyphs.textIndent) : available;
+                line = glyphs.first(content, start, limit);
+            } else {
+                line = TextBreaks.line(glyphs, content, start, 0, minimum);
+            }
             String value = lineText(content, start, line.end(), mode);
             lines.add(value);
             starts.add(start);
@@ -99,6 +82,11 @@ public final class LineBoxLayout {
             if (line.next() <= start) break;
             start = line.next();
         } while (start < content.length());
+        if (glyphs.preserveTrailingLine && mode != WhiteSpace.NORMAL && mode != WhiteSpace.NOWRAP
+                && (content.endsWith("\n") || content.endsWith("\r"))) {
+            lines.add("");
+            starts.add(content.length());
+        }
         return new WrappedText(lines, starts.stream().mapToInt(Integer::intValue).toArray(), maximum);
     }
 
@@ -159,6 +147,7 @@ public final class LineBoxLayout {
             Rect box = node.result().contentBox();
             double y = box.y();
             for (String line : content.wrap(box.width()).lines()) {
+                if (content.lineClamp > 0 && lines.size() == content.lineClamp) break;
                 double width = content.width(line);
                 double x = box.x() + content.alignedX(box.width(), width);
                 lines.add(new LineBox(new Rect(x, y, width, content.lineHeight), y + content.baseline()));

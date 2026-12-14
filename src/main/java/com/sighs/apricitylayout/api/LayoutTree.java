@@ -1,6 +1,8 @@
 package com.sighs.apricitylayout.api;
 
+import com.sighs.apricitylayout.api.content.InlineContent.WrappedText;
 import com.sighs.apricitylayout.api.content.InlineContentProvider;
+import com.sighs.apricitylayout.measure.IntrinsicMeasurement;
 import com.sighs.apricitylayout.api.content.InlineLayoutResult;
 import com.sighs.apricitylayout.api.geometry.GridLayoutResult;
 import com.sighs.apricitylayout.api.geometry.LayoutReport;
@@ -119,6 +121,16 @@ public final class LayoutTree<C> {
         return LineBoxLayout.details(state.node(node));
     }
 
+    /** All text lines, including those hidden by line clamping, with source offsets. */
+    public WrappedText getWrappedText(NodeId node) {
+        return query(node, IntrinsicMeasurement::wrappedText);
+    }
+
+    /** Text dimensions in the current measurement context, including line clamping. */
+    public Size measureText(NodeId node) {
+        return query(node, IntrinsicMeasurement::text);
+    }
+
     /** Optional lazy host integration. The source supplies relationships and invalidation versions. */
     public void bind(NodeId node, LayoutSource source) {
         state.bind(state.node(node), source);
@@ -212,10 +224,6 @@ public final class LayoutTree<C> {
 
     public Double cachedContainingBlockPaddingBoxHeight(NodeId node) {
         return query(node, Sizing::getCachedContainingBlockPaddingBoxHeight);
-    }
-
-    public Double assignedTextContentWidth(NodeId node) {
-        return query(node, Layout::assignedTextContentWidth);
     }
 
     public List<DirectTextLayout> directTextLayouts(NodeId node) {

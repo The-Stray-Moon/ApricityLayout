@@ -65,8 +65,6 @@ public interface LayoutSource {
 
     long textVersion();
 
-    Size measureText();
-
     void publishSize(Size value);
 
     void sizeInvalidated();

@@ -18,7 +18,6 @@ import com.sighs.apricitylayout.tree.LayoutNode;
 import com.sighs.apricitylayout.value.Dimension;
 import com.sighs.apricitylayout.value.FlowStyle;
 
-import java.text.BreakIterator;
 import java.util.*;
 
 public final class Sizing {
@@ -310,18 +309,9 @@ public final class Sizing {
             if (hasLeft) available -= resolveLength(style.left, parentWidth, 0);
             if (hasRight) available -= resolveLength(style.right, parentWidth, 0);
             double preferred = text.wrap(0).width();
-            double minimum = preferred;
-            if (text.whiteSpace.allowsSoftWrap()) {
-                minimum = 0;
-                BreakIterator breaks = BreakIterator.getLineInstance(Locale.ROOT);
-                breaks.setText(text.content);
-                int start = breaks.first();
-                for (int end = breaks.next(); end != BreakIterator.DONE; start = end, end = breaks.next()) {
-                    minimum = Math.max(minimum, text.width(text.content.substring(start, end).replaceFirst("\\s+$", "")));
-                }
-            }
+            double minimum = text.minWidth();
             contentWidth = Math.min(preferred, Math.max(minimum, available));
-            if (unsetHeight) contentHeight = text.wrap(contentWidth).height(text.lineHeight);
+            if (unsetHeight) contentHeight = text.measuredHeight(text.wrap(contentWidth));
         }
         if (absolutePositioned && unsetHeight && !hasIntrinsicSize(element)
                 && hasTop && hasBottom && definiteParentHeight != null && stretchesBetweenInsets(element, false)) {
@@ -449,7 +439,7 @@ public final class Sizing {
                 && !flexMainHeightAssigned && !flexCrossHeightStretched && element.parent() != null
                 && FloatFlow.floats(element.parent()) && (!intrinsicMeasurement || naturalWidthConstraint != null)) {
             InlineContent text = element.inlineContent();
-            double measured = text.wrap(Math.max(0.000001, contentWidth)).height(text.lineHeight);
+            double measured = text.measuredHeight(text.wrap(Math.max(0.000001, contentWidth)));
             contentHeight = clampContentExtent(measured, heightAdjustment, minHeightLength, maxHeightLength,
                     parentHeight, definiteParentHeight != null);
         }
@@ -470,7 +460,7 @@ public final class Sizing {
         if (absolutePositioned && unsetWidth && !(hasLeft && hasRight) && unsetHeight
                 && !insetResolvedHeight && isText && !(element.textControl()) && !intrinsicMeasurement) {
             InlineContent text = element.inlineContent();
-            contentHeight = clampContentExtent(text.wrap(contentWidth).height(text.lineHeight), heightAdjustment,
+            contentHeight = clampContentExtent(text.measuredHeight(text.wrap(contentWidth)), heightAdjustment,
                     minHeightLength, maxHeightLength, parentHeight, definiteParentHeight != null);
         }
 

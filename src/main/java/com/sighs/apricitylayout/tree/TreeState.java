@@ -156,6 +156,7 @@ public final class TreeState<C> {
 
     public void markDirty(LayoutNode node) {
         node.localDirty = true;
+        if (node.content != null) node.content.invalidateMeasurements();
         node.content = null;
         if (node.measure != null) node.measure.invalidate();
         for (LayoutNode n = node; n != null; n = n.parent) invalidate(n);
@@ -176,6 +177,7 @@ public final class TreeState<C> {
     private void descend(LayoutNode node) {
         for (LayoutNode c : node.children) {
             invalidate(c);
+            if (c.content != null) c.content.invalidateMeasurements();
             c.content = null;
             if (c.measure != null) c.measure.invalidate();
             c.localDirty = true;

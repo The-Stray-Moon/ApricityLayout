@@ -1911,7 +1911,7 @@ public final class FlexLayout {
             InlineContent.WrappedText unwrapped = text.wrap(0);
             if (unwrapped.width() <= wrapWidth + 0.5) wrapped = unwrapped;
         }
-        text.size = new Size(wrapped.width(), wrapped.height(text.lineHeight));
+        text.size = new Size(wrapped.width(), text.measuredHeight(wrapped));
         return new FlexParticipant(null, text, text.size, -1, wrapped);
     }
 

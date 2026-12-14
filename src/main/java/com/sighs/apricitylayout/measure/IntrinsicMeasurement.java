@@ -8,6 +8,9 @@ import com.sighs.apricitylayout.api.measure.MeasureMode;
 import com.sighs.apricitylayout.api.measure.MeasureResult;
 import com.sighs.apricitylayout.api.geometry.Size;
 import com.sighs.apricitylayout.layout.Sizing;
+import com.sighs.apricitylayout.layout.Box;
+import com.sighs.apricitylayout.layout.Layout;
+import com.sighs.apricitylayout.value.FlowStyle;
 import com.sighs.apricitylayout.tree.LayoutNode;
 
 import java.util.Objects;
@@ -63,20 +66,45 @@ public final class IntrinsicMeasurement {
     }
 
     public static Size text(LayoutNode node) {
-        LayoutConstraints constraints = node.constraints();
-        InlineContent t = node.inlineContent();
-        if (Sizing.isMinContentMeasurementContext() && t.whiteSpace.allowsSoftWrap()) {
-            double minimum = t.minWidth();
-            return new Size(minimum, t.wrap(Math.max(0.000001, minimum)).height(t.lineHeight));
+        InlineContent text = node.inlineContent();
+        InlineContent.WrappedText wrapped = wrap(node, text);
+        return new Size(wrapped.width(), text.measuredHeight(wrapped));
+    }
+
+    public static InlineContent.WrappedText wrappedText(LayoutNode node) {
+        return wrap(node, node.inlineContent());
+    }
+
+    private static InlineContent.WrappedText wrap(LayoutNode node, InlineContent text) {
+        if (!text.whiteSpace.allowsSoftWrap()) return text.wrap(0);
+        if (Sizing.isMinContentMeasurementContext()) return text.minContentWrap();
+        return text.wrap(availableWidth(node));
+    }
+
+    // The final flex, grid or table allocation takes precedence over the preferred size.
+    private static double availableWidth(LayoutNode node) {
+        Double natural = Sizing.getNaturalContentWidthConstraint(node);
+        if (natural != null) return Math.max(0, natural);
+        boolean intrinsic = Sizing.isNaturalMeasurementContext();
+        Box box = Box.of(node);
+        if (!intrinsic) {
+            if (node.size.get() != null) return box.innerSize().width();
+            Double assigned = Layout.assignedTextContentWidth(node);
+            if (assigned != null) return assigned;
         }
-        double available = Sizing.getScaleWidth(node);
-        boolean cyclic = Sizing.isNaturalMeasurementContext() && node.getComputedStyle().width.dependsOnPercentage()
-                && node.parent() != null && !Sizing.hasDefiniteAutoResolvedWidth(node.parent());
-        if (cyclic && !Sizing.hasNaturalWidthConstraint(node)) available = 0;
-        Double width = cyclic ? null : node.getComputedStyle().width.resolve(available);
-        if (width != null) available = width;
-        if (constraints != null) available = constraints.constrainWidth(available);
-        InlineContent.WrappedText w = t.wrap(available);
-        return new Size(w.width(), w.height(t.lineHeight));
+        FlowStyle style = node.getComputedStyle();
+        boolean unconstrained = intrinsic && !Sizing.hasNaturalWidthConstraint(node);
+        if (unconstrained && (style.width.auto() || style.width.dependsOnPercentage()
+                && node.parent() != null && !Sizing.hasDefiniteAutoResolvedWidth(node.parent()))) return 0;
+        double basis = Sizing.getScaleWidth(node);
+        Double width = style.width.resolve(basis);
+        double decoration = box.getBorderHorizontal() + box.getPaddingHorizontal();
+        double outer;
+        if (width != null) outer = width + (style.isBorderBox() ? 0 : decoration);
+        else if ("inline".equals(style.display) || "inline-block".equals(style.display)) return 0;
+        else outer = basis - box.getMarginHorizontal();
+        LayoutConstraints limits = node.constraints();
+        if (limits != null) outer = limits.constrainWidth(outer);
+        return Math.max(0, outer - decoration - node.gutter(false));
     }
 }

@@ -78,7 +78,7 @@ public final class TableLayout {
 
     public static Size contentAtWidth(LayoutNode table, double width) {
         if (table.children().isEmpty() && !table.textContent().isEmpty()) {
-            double height = table.inlineContent().wrap(width).height(table.inlineContent().lineHeight);
+            double height = table.inlineContent().measuredHeight(table.inlineContent().wrap(width));
             return new Size(width, height);
         }
         if (anonymousCell(table)) return NormalFlow.contentAtWidth(table, width);

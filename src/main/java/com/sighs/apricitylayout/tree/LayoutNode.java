@@ -285,7 +285,7 @@ public final class LayoutNode extends NodeId {
     public Size intrinsic(boolean text) {
         if (measure != null) return measure.resolve(this);
         if (!text) return null;
-        return source != null ? source.measureText() : IntrinsicMeasurement.text(this);
+        return IntrinsicMeasurement.text(this);
     }
 
     public Size scrollContent() {

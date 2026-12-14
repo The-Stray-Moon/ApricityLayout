@@ -31,6 +31,17 @@ public abstract class InlineContent {
     public final WhiteSpace whiteSpace;
     public String content;
     public Size size;
+    public WordBreak wordBreak = WordBreak.NORMAL;
+    public OverflowWrap overflowWrap = OverflowWrap.NORMAL;
+    public boolean hyphenBreak = true;
+    /** Keep a final empty line for editable text with a preserved trailing newline. */
+    public boolean preserveTrailingLine;
+    public double textIndent;
+    public int lineClamp;
+    /** Increment when the host's glyph widths or line breaking callback change. */
+    public long metricsVersion;
+
+    private WrapMemo natural, constrained, minimum;
 
     protected InlineContent(String content, double lineHeight, WhiteSpace whiteSpace) {
         this.content = content;
@@ -65,9 +76,15 @@ public abstract class InlineContent {
     }
 
     public double minWidth() {
-        double result = 0;
-        for (String word : content.split("\\s+")) result = Math.max(result, width(word));
-        return result;
+        return minContentWrap().width();
+    }
+
+    /** Break at every opportunity that contributes to intrinsic minimum width. */
+    public WrappedText minContentWrap() {
+        if (minimum == null || !minimum.matches(this, 0)) {
+            minimum = new WrapMemo(this, 0, LineBoxLayout.minContentWrap(this));
+        }
+        return minimum.result;
     }
 
     public double minimum(String text, int from) {
@@ -78,9 +95,61 @@ public abstract class InlineContent {
         return LineBoxLayout.first(this, text, start, available);
     }
 
+    /** A non-positive or infinite width requests the natural lines. Treat the cached result as read-only. */
     public WrappedText wrap(double available) {
-        return LineBoxLayout.wrap(this, available);
+        double width = available > 0 && Double.isFinite(available) ? available : 0;
+        WrapMemo memo = width == 0 ? natural : constrained;
+        if (memo != null && memo.matches(this, width)) return memo.result;
+        memo = new WrapMemo(this, width, LineBoxLayout.wrap(this, width));
+        if (width == 0) natural = memo;
+        else constrained = memo;
+        return memo.result;
     }
+
+    public double measuredHeight(WrappedText wrapped) {
+        int count = wrapped.lines().size();
+        return Math.max(1, lineClamp > 0 ? Math.min(lineClamp, count) : count) * lineHeight;
+    }
+
+    public void invalidateMeasurements() {
+        natural = constrained = minimum = null;
+    }
+
+    private static final class WrapMemo {
+        final String content;
+        final WordBreak wordBreak;
+        final OverflowWrap overflowWrap;
+        final boolean hyphenBreak, preserveTrailingLine;
+        final double textIndent, width;
+        final int lineClamp;
+        final long metricsVersion;
+        final WrappedText result;
+
+        WrapMemo(InlineContent text, double width, WrappedText result) {
+            this.content = text.content;
+            this.wordBreak = text.wordBreak;
+            this.overflowWrap = text.overflowWrap;
+            this.hyphenBreak = text.hyphenBreak;
+            this.preserveTrailingLine = text.preserveTrailingLine;
+            this.textIndent = text.textIndent;
+            this.lineClamp = text.lineClamp;
+            this.metricsVersion = text.metricsVersion;
+            this.width = width;
+            this.result = result;
+        }
+
+        boolean matches(InlineContent text, double width) {
+            return this.width == width && metricsVersion == text.metricsVersion
+                    && wordBreak == text.wordBreak && overflowWrap == text.overflowWrap
+                    && hyphenBreak == text.hyphenBreak && preserveTrailingLine == text.preserveTrailingLine
+                    && textIndent == text.textIndent && lineClamp == text.lineClamp && Objects.equals(content, text.content);
+        }
+    }
+
+    public enum WordBreak { NORMAL, BREAK_ALL, KEEP_ALL }
+
+    /** BREAK_WORD and ANYWHERE permit emergency breaks. Only ANYWHERE reduces minimum width. */
+    public enum OverflowWrap { NORMAL, BREAK_WORD, ANYWHERE }
 
     public static final class LineBreak {
         private final int end, next;

@@ -391,7 +391,7 @@ public final class GridLayout {
         if (item.element == null) {
             if (horizontal)
                 return minimum ? item.text.minWidth() : item.text.wrap(0).width();
-            return item.text.wrap(Math.max(EPSILON, columns.span(item.column, item.columnSpan))).height(item.text.lineHeight);
+            return item.text.measuredHeight(item.text.wrap(Math.max(EPSILON, columns.span(item.column, item.columnSpan))));
         }
         LayoutNode element = item.element;
         Box box = Box.of(element);
@@ -411,7 +411,16 @@ public final class GridLayout {
             size = Sizing.natural(element);
         } else {
             double area = columns.span(item.column, item.columnSpan);
-            size = Sizing.naturalAtContentWidth(element, Math.max(0, area - box.getMarginHorizontal() - box.getBorderHorizontal() - box.getPaddingHorizontal()));
+            double decoration = box.getBorderHorizontal() + box.getPaddingHorizontal();
+            double width = area - box.getMarginHorizontal();
+            // Text wraps at the item's own width. Replaced elements still need the full
+            // grid area as the reference for their percentage width and aspect ratio.
+            if (element.hasInlineContent() && !element.hasIntrinsicSize() && element.children().isEmpty()) {
+                Double explicit = style.widthLength().resolve(area);
+                if (explicit != null) width = explicit + (style.isBorderBox() ? 0 : decoration);
+                width = clampItemSize(element, width, area, true);
+            }
+            size = Sizing.naturalAtContentWidth(element, Math.max(0, width - decoration));
         }
         return Math.max(0, horizontal ? size.width() + box.getMarginHorizontal() : size.height() + box.getMarginVertical());
     }
@@ -514,6 +523,12 @@ public final class GridLayout {
             int start = horizontal ? item.column : item.row, span = horizontal ? item.columnSpan : item.rowSpan;
             double min = measureContribution(item, horizontal, true, columns), max = measureContribution(item, horizontal, false, columns);
             double auto = resolveAutomaticMinimum(item, axis, horizontal, min), internal = sumGaps(axis, start, span, gap);
+            // An item spanning flexible tracks distributes extra space only to those tracks,
+            // even in phases that would otherwise consider only max-content tracks.
+            boolean spansFlexibleTracks = false;
+            for (int i = start; span > 1 && i < Math.min(count, start + span); i++) {
+                if (!axis.collapsed[i] && axis.tracks.get(i).weight() > 0) spansFlexibleTracks = true;
+            }
             for (int phase = 0; phase < 4; phase++) {
                 boolean minimumPhase = phase < 2, maximumContribution = phase % 2 == 1;
                 if (phase == 2) for (int i = 0; i < count; i++) intrinsic[i] = Math.max(intrinsic[i], base[i]);
@@ -533,7 +548,6 @@ public final class GridLayout {
                     }
                 }
                 double[] target = minimumPhase ? base : intrinsic;
-                boolean spansFlexibleTracks = span > 1 && candidates.stream().anyMatch(i -> axis.tracks.get(i).weight() > 0);
                 if (spansFlexibleTracks) {
                     double fraction = findFractionSize(axis, target, desired - internal, start, span);
                     for (int i : candidates) {
@@ -695,7 +709,7 @@ public final class GridLayout {
         double areaHeight = horizontal ? block : inline;
         if (item.element == null) {
             item.wrapped = item.text.wrap(Math.max(EPSILON, areaWidth));
-            item.text.size = new Size(item.wrapped.width(), item.wrapped.height(item.text.lineHeight));
+            item.text.size = new Size(item.wrapped.width(), item.text.measuredHeight(item.wrapped));
             return item.text.size;
         }
         LayoutNode element = item.element;

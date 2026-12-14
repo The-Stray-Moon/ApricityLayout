@@ -313,6 +313,47 @@ class RetainedLayoutTest {
         assertEquals(4, box(image).height());
     }
 
+    @Test void gridAutoRowsWrapTextAtTheItemWidthInsideAWiderColumn() {
+        GridStyle columns = GridStyle.builder().columns(Collections.singletonList(TrackSize.px(80))).build();
+        NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).grid(columns));
+        NodeId label = child(grid, LayoutStyle.builder().width(px(20)));
+        tree.setInlineContentProvider(label, key -> new Monospace("abc de"));
+        layout();
+        assertEquals(20, box(grid).height());
+        tree.setStyle(label, LayoutStyle.builder().width(percent(50)).build());
+        layout();
+        assertEquals(10, box(grid).height());
+        tree.setStyle(label, LayoutStyle.builder().maxWidth(px(20)).build());
+        layout();
+        assertEquals(20, box(grid).height());
+    }
+
+    @Test void spanningTextDoesNotEnlargeAMaxContentTrackAcrossAFlexibleTrack() {
+        GridStyle style = GridStyle.builder().columns(Arrays.asList(TrackSize.auto(), TrackSize.fr(1))).build();
+        GridTemplate template = new GridTemplate(style) {
+            @Override public GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
+                GridAxis axis = super.axis(horizontal, available, gap, minimum);
+                if (horizontal) {
+                    TrackBreadth max = new TrackBreadth(TrackSizingKind.MAX, null, 0);
+                    axis.tracks.set(0, new GridTrack(max, max, null));
+                }
+                return axis;
+            }
+        };
+        GridTemplate span = new GridTemplate(GridStyle.defaults()) {
+            @Override public GridLine line(boolean horizontal, boolean end) {
+                return horizontal && end ? new GridLine(true, 2, null, false) : super.line(horizontal, end);
+            }
+        };
+        NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).grid(style).template(template).width(px(40)));
+        child(grid, fixed(10, 10));
+        NodeId text = child(grid, LayoutStyle.builder().template(span));
+        tree.setInlineContentProvider(text, key -> new Monospace("abcde fghij"));
+        layout();
+        assertEquals(Arrays.asList(10d, 30d), tree.getGridLayout(grid).columnSizes());
+        assertEquals(20, box(text).height());
+    }
+
     @Test void percentageImageWidthDeterminesAutoRowHeight() {
         NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).width(px(80))
                 .justifyContent(Alignment.NORMAL).alignItems(Alignment.NORMAL).justifyItems(Alignment.NORMAL));
