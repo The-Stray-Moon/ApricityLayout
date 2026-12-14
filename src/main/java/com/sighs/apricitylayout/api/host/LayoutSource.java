@@ -1,6 +1,7 @@
 package com.sighs.apricitylayout.api.host;
 
 import com.sighs.apricitylayout.api.NodeId;
+import com.sighs.apricitylayout.api.scroll.ScrollMetrics;
 
 import com.sighs.apricitylayout.api.geometry.Position;
 import com.sighs.apricitylayout.api.geometry.Size;
@@ -59,7 +60,16 @@ public interface LayoutSource {
 
     boolean scrollContainer();
 
-    double gutter(boolean horizontal);
+    /** A viewport uses the host viewport rather than the root element's used size. */
+    default boolean scrollViewport() { return false; }
+
+    /** Intrinsic editable content, excluding the control's padding. */
+    default Size controlContent() { return Size.ZERO; }
+
+    /** Discard host geometry whose available dimensions have changed. */
+    default void guttersChanged() { sizeInvalidated(); }
+
+    default void publishScrollMetrics(ScrollMetrics metrics) {}
 
     long layoutVersion();
 

@@ -2,6 +2,8 @@ package com.sighs.apricitylayout.layout.positioned;
 
 
 import com.sighs.apricitylayout.api.geometry.Position;
+import com.sighs.apricitylayout.api.geometry.Size;
+import com.sighs.apricitylayout.api.geometry.ResolvedEdges;
 import com.sighs.apricitylayout.layout.Box;
 import com.sighs.apricitylayout.layout.Layout;
 import com.sighs.apricitylayout.layout.Sizing;
@@ -14,6 +16,16 @@ import java.util.Locale;
 
 public final class Positioning {
     private Positioning() {}
+
+    /** The initial containing block excludes gutters belonging to the viewport itself. */
+    public static Layout.ContainingArea viewport(LayoutNode element) {
+        Size viewport = element.viewport();
+        LayoutNode root = element.root();
+        ResolvedEdges gutters = root.scrollViewport() ? root.gutters() : ResolvedEdges.ZERO;
+        return new Layout.ContainingArea(gutters.left(), gutters.top(),
+                Math.max(0, viewport.width() - gutters.horizontal()),
+                Math.max(0, viewport.height() - gutters.vertical()));
+    }
 
     public static Position getOffset(LayoutNode element) {
         if (element == null) return Position.ZERO;
@@ -60,8 +72,8 @@ public final class Positioning {
      * Resolves the element's layout origin in the coordinate space used by painting.
      * A descendant enters each participating ancestor through that ancestor's rendered
      * border-box origin, so its margin must be crossed once. An absolutely positioned
-     * element bypasses ancestors between itself and its containing block; their margins
-     * must not leak back into the paint position.
+     * element bypasses the margins and scroll offsets of static ancestors between
+     * itself and its containing block. The viewport still scrolls the document.
      */
     public static Position forRender(LayoutNode element) {
         return forRender(element, null, false);
@@ -71,28 +83,25 @@ public final class Positioning {
         if (element == null) return Position.ZERO;
         double x = 0.0;
         double y = 0.0;
-        boolean skippingMargins = false;
-        LayoutNode resumeMarginAt = null;
+        boolean bypass = false;
+        LayoutNode containingBlock = null;
         for (LayoutNode e : element.route()) {
             Position offset = Positioning.getOffset(e);
             x += offset.x;
             y += offset.y;
+            if (e == containingBlock) bypass = false;
             if (e != element) {
-                boolean crossesMargin = !skippingMargins || e == resumeMarginAt;
-                if (crossesMargin) {
+                if (!bypass) {
                     Box box = Box.of(e);
                     x += box.getMarginLeft();
                     y += box.getMarginTop();
                 }
-                if (skippingMargins && e == resumeMarginAt) {
-                    skippingMargins = false;
-                    resumeMarginAt = null;
+                if (!bypass || e.scrollViewport() || !e.hasLayoutSource() && e.parent() == null) {
+                    x -= e.getScrollLeft();
+                    y -= e.getScrollTop();
                 }
-                x -= e.getScrollLeft();
-                y -= e.getScrollTop();
             }
-            if ((!skippingMargins || e == resumeMarginAt) && !(skipOwnSticky && e == element)
-                    && StickyLayout.hasInsets(e)) {
+            if (!bypass && !(skipOwnSticky && e == element) && StickyLayout.hasInsets(e)) {
                 if (sticky == null) sticky = new IdentityHashMap<>();
                 Position shift = sticky.get(e);
                 if (shift == null) {
@@ -103,8 +112,8 @@ public final class Positioning {
                 y += shift.y;
             }
             if ("absolute".equals(e.getComputedStyle().position)) {
-                skippingMargins = true;
-                resumeMarginAt = findContainingBlock(e);
+                bypass = true;
+                containingBlock = findContainingBlock(e);
             }
             if ("fixed".equals(e.getComputedStyle().position)) break;
         }

@@ -5,6 +5,10 @@ import com.sighs.apricitylayout.api.content.InlineContentProvider;
 import com.sighs.apricitylayout.measure.IntrinsicMeasurement;
 import com.sighs.apricitylayout.api.content.InlineLayoutResult;
 import com.sighs.apricitylayout.api.geometry.GridLayoutResult;
+import com.sighs.apricitylayout.api.geometry.BoxMetrics;
+import com.sighs.apricitylayout.api.scroll.ScrollMetrics;
+import com.sighs.apricitylayout.api.scroll.ScrollPass;
+import com.sighs.apricitylayout.layout.Box;
 import com.sighs.apricitylayout.api.geometry.LayoutReport;
 import com.sighs.apricitylayout.api.geometry.LayoutResult;
 import com.sighs.apricitylayout.api.geometry.Position;
@@ -111,6 +115,25 @@ public final class LayoutTree<C> {
 
     public LayoutResult getLayout(NodeId node) {
         return state.node(node).result();
+    }
+
+    public BoxMetrics.Sides resolveBoxSides(NodeId node) {
+        if (state.suspended(state.node(node))) return getLayout(node).boxMetrics().sides();
+        return query(node, n -> Box.of(n).sides());
+    }
+
+    public BoxMetrics resolveBoxMetrics(NodeId node) {
+        if (state.suspended(state.node(node))) return getLayout(node).boxMetrics();
+        return query(node, n -> Box.of(n).metrics());
+    }
+
+    public ScrollMetrics getScrollMetrics(NodeId node) {
+        return state.scrollMetrics(state.node(node));
+    }
+
+    /** Supply the roots affected by a host-managed full or partial layout. */
+    public ScrollPass beginScrollPass(List<NodeId> roots) {
+        return state.beginScrollPass(roots);
     }
 
     public GridLayoutResult getGridLayout(NodeId node) {

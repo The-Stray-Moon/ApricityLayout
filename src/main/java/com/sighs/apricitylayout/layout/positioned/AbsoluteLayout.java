@@ -37,12 +37,12 @@ final class AbsoluteLayout {
         LayoutNode containingBlock = Positioning.findContainingBlock(element);
         if (containingBlock != null) {
             Box cbBox = Box.of(containingBlock);
-            Size cbSize = Sizing.of(containingBlock);
-            containerW = Math.max(0, cbSize.width() - cbBox.getBorderHorizontal());
-            containerH = Math.max(0, cbSize.height() - cbBox.getBorderVertical());
+            Size client = cbBox.metrics().clientSize();
+            containerW = client.width();
+            containerH = client.height();
             Position shift = containingBlockShift(element, containingBlock);
-            originX = cbBox.getBorderLeft() + shift.x;
-            originY = cbBox.getBorderTop() + shift.y;
+            originX = cbBox.getBorderLeft() + containingBlock.gutters().left() + shift.x;
+            originY = cbBox.getBorderTop() + containingBlock.gutters().top() + shift.y;
             Layout.ContainingArea area = Layout.containingArea(element, containingBlock);
             if (area != null) {
                 containerW = area.width();
@@ -52,12 +52,12 @@ final class AbsoluteLayout {
             }
         } else {
             // 初始包含块：文档视口（随内容滚动，区别于 fixed）
-            Size window = element.viewport();
+            Layout.ContainingArea window = Positioning.viewport(element);
             containerW = window.width();
             containerH = window.height();
             Position shift = containingBlockShift(element, null);
-            originX = shift.x;
-            originY = shift.y;
+            originX = window.x() + shift.x;
+            originY = window.y() + shift.y;
         }
         return place(element, containingBlock, selfSize, containerW, containerH, originX, originY);
     }

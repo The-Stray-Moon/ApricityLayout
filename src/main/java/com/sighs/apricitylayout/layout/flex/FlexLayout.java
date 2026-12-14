@@ -872,7 +872,7 @@ public final class FlexLayout {
 
         Double naturalWidth = Sizing.getNaturalMeasurementWidthContext(parent);
         double parentContentWidth = naturalWidth != null
-                ? naturalWidth
+                ? Sizing.innerWidth(parent, naturalWidth)
                 : Box.of(parent).innerSize().width();
         if (parentContentWidth <= 0) return Sizing.natural(item);
 
@@ -1354,7 +1354,7 @@ public final class FlexLayout {
         Box box = Box.of(parent);
         Dimension heightLength = style.heightLength();
         Double declaredHeight = heightLength.numberValue();
-        if (declaredHeight == null) return Math.max(0, style.maxHeight.resolveOr(0, Sizing.getScaleHeight(parent)));
+        if (declaredHeight == null) return Sizing.innerHeight(parent, style.maxHeight.resolveOr(0, Sizing.getScaleHeight(parent)));
         // 百分比高度在父高非 definite 时不可解析，同样视为 auto（不换行）。
         if (heightLength.isPercent()) {
             LayoutNode grandParent = parent.parent();
@@ -1366,7 +1366,7 @@ public final class FlexLayout {
         if (box.isBorderBox()) {
             resolvedHeight -= box.getBorderVertical() + box.getPaddingVertical();
         }
-        return Math.max(0, resolvedHeight);
+        return Sizing.innerHeight(parent, resolvedHeight);
     }
 
     private static List<WrappedRowLine> buildWrappedRowLines(LayoutNode parent, List<LayoutNode> items) {
@@ -1519,11 +1519,11 @@ public final class FlexLayout {
             if (box.isBorderBox()) {
                 resolvedWidth -= box.getBorderHorizontal() + box.getPaddingHorizontal();
             }
-            return Math.max(0, resolvedWidth);
+            return Sizing.innerWidth(parent, resolvedWidth);
         }
 
         Double assigned = Sizing.getNaturalContentWidthConstraint(parent);
-        if (assigned != null) return assigned;
+        if (assigned != null) return Sizing.innerWidth(parent, assigned);
         if ("inline-flex".equalsIgnoreCase(style.display) || Sizing.isNaturalMeasurementContext()
                 && !Sizing.fillsAvailableBlockWidth(parent)) {
             return Double.POSITIVE_INFINITY;
@@ -1534,7 +1534,7 @@ public final class FlexLayout {
                 - box.getMarginHorizontal()
                 - box.getBorderHorizontal()
                 - box.getPaddingHorizontal();
-        return Math.max(0, Math.min(autoContentWidth, style.maxWidth.resolveOr(autoContentWidth, containingBlockWidth)));
+        return Sizing.innerWidth(parent, Math.min(autoContentWidth, style.maxWidth.resolveOr(autoContentWidth, containingBlockWidth)));
     }
 
     private static double naturalWidthCacheKey(LayoutNode element, boolean natural) {
@@ -1886,7 +1886,7 @@ public final class FlexLayout {
         if (parent == null) return Double.POSITIVE_INFINITY;
         if (Sizing.isNaturalMeasurementContext()) {
             Double contextWidth = Sizing.getNaturalMeasurementWidthContext(parent);
-            return contextWidth == null ? Double.POSITIVE_INFINITY : Math.max(0, contextWidth);
+            return contextWidth == null ? Double.POSITIVE_INFINITY : Sizing.innerWidth(parent, contextWidth);
         }
         if (Sizing.isResolving(parent)) return Double.POSITIVE_INFINITY;
         return Math.max(0, Box.of(parent).innerSize().width());

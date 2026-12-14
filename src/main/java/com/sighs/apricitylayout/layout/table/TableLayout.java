@@ -101,15 +101,15 @@ public final class TableLayout {
             Size assigned = natural ? null : table.size.get();
             double available = Math.max(0, basis - horizontal - box.getMarginHorizontal());
             boolean definite = forcedWidth != null || constraint != null || assigned != null || explicit != null;
-            double width = forcedWidth != null ? forcedWidth : constraint != null ? constraint
-                    : assigned != null ? Math.max(0, assigned.width() - horizontal)
-                    : explicit != null ? Math.max(0, explicit - (style.isBorderBox() ? horizontal : 0))
-                    : natural ? Double.NaN : available;
+            double width = forcedWidth != null ? forcedWidth : Sizing.innerWidth(table, constraint != null ? constraint
+                    : assigned != null ? assigned.width() - horizontal
+                    : explicit != null ? explicit - (style.isBorderBox() ? horizontal : 0)
+                    : natural ? Double.NaN : available);
             boolean vertical = !style.inlineAxis(true);
             if (vertical) {
                 Double height = Sizing.resolveOwnExplicitContentHeight(table);
                 definite = height != null || assigned != null;
-                width = assigned != null ? Math.max(0, assigned.height() - box.getPaddingVertical() - box.getBorderVertical())
+                width = assigned != null ? box.innerSize().height()
                         : height != null ? height : Double.NaN;
             }
             if (minimum) width = 0;
@@ -223,9 +223,10 @@ public final class TableLayout {
         double blockEdges = vertical ? tableBox.getPaddingHorizontal() + tableBox.getBorderHorizontal()
                 : tableBox.getPaddingVertical() + tableBox.getBorderVertical();
         Dimension minimum = vertical ? tableStyle.minWidth : tableStyle.minHeight;
+        double gutter = table.gutter(!vertical);
         double minimumBlock = minimum.resolveOr(0, vertical ? Sizing.getScaleWidth(table) : Sizing.getScaleHeight(table))
-                - (table.usesOuterSizeLimits() ? blockEdges : 0);
-        if (Double.isFinite(assignedBlock)) minimumBlock = Math.max(minimumBlock, assignedBlock - blockEdges);
+                - (table.usesOuterSizeLimits() ? blockEdges : 0) - gutter;
+        if (Double.isFinite(assignedBlock)) minimumBlock = Math.max(minimumBlock, assignedBlock - blockEdges - gutter);
         if (!rows.isEmpty() && minimumBlock > 0)
             TableRows.distribute(heights, constrained, starts, 0, rows.size(), minimumBlock);
         double[] ys = offsets(heights);

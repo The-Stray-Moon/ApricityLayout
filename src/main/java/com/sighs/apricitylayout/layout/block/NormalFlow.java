@@ -205,7 +205,7 @@ public final class NormalFlow {
         double horizontalBox = box.getBorderHorizontal() + box.getPaddingHorizontal();
         boolean natural = Sizing.isNaturalMeasurementContext();
         Size used = natural || "inline".equals(style.display) ? null : element.size.get();
-        if (used != null) return Math.max(0, used.width() - horizontalBox);
+        if (used != null) return box.innerSize().width();
         double parentWidth = Sizing.getScaleWidth(element);
         Double avoidanceWidth = floatAvoidanceWidth(element);
         if (!natural && explicitAutoWidth(style, parentWidth) && avoidanceWidth != null) {
@@ -226,7 +226,7 @@ public final class NormalFlow {
         if (minWidth != null && !(natural && explicitWidth == null && FloatFlow.floats(element))) {
             resolved = Math.max(resolved, minWidth - (style.isBorderBox() ? horizontalBox : 0));
         }
-        return Math.max(0, resolved);
+        return Sizing.innerWidth(element, resolved);
     }
 
     private static boolean explicitAutoWidth(FlowStyle style, double width) {
@@ -671,7 +671,7 @@ public final class NormalFlow {
             LayoutNode last = element.children().get(element.children().size() - 1);
             if (isInlineLevel(last.getComputedStyle().display) && last.getComputedStyle().isInFlow()) {
                 double descent = element.inlineContent().lineHeight - element.inlineContent().baseline();
-                return outerSize.height() - box.getMarginBottom() - box.getBorderBottom() - box.getPaddingBottom() - descent;
+                return outerSize.height() - box.getMarginBottom() - box.offset("bottom") - descent;
             }
         }
         if (style.isGridDisplay() || style.isFlexDisplay() && !element.children().isEmpty()) {
@@ -684,7 +684,7 @@ public final class NormalFlow {
         }
         InlineContent text = element.inlineContent();
         if (textControl || text.content != null && !InlineContent.blank(text.content)) {
-            double contentHeight = Math.max(0,
+            double contentHeight = Sizing.innerHeight(element,
                     outerSize.height() - box.getMarginVertical() - box.getBorderVertical() - box.getPaddingVertical());
             double crossOffset = 0;
             // A button centers its text within a taller minimum-height box;
@@ -695,7 +695,7 @@ public final class NormalFlow {
                     && FlexLayout.of(element).alignItems.is("center"))) {
                 crossOffset = Math.max(0, (contentHeight - text.lineHeight) / 2.0d);
             }
-            double baseline = box.getMarginTop() + box.getBorderTop() + box.getPaddingTop()
+            double baseline = box.getMarginTop() + box.offset("top")
                     + crossOffset + text.baseline();
             return Math.max(0, Math.min(outerSize.height(), baseline));
         }
@@ -946,7 +946,7 @@ public final class NormalFlow {
             }
             if (!isolated && state.floatAware && containsFloats(childElement)) {
                 double width = Math.max(0.000001, blockSize.width() - childBox.getMarginHorizontal()
-                        - childBox.getBorderHorizontal() - childBox.getPaddingHorizontal());
+                        - childBox.offset("left") - childBox.offset("right"));
                 FlowResult result = getOrComputeFlowLayout(childElement, width);
                 double dx = childBox.getMarginLeft() + childBox.offset("left");
                 double dy = blockY + childBox.getMarginTop() + childBox.offset("top");

@@ -14,7 +14,10 @@ import com.sighs.apricitylayout.api.measure.MeasurementScope;
 import com.sighs.apricitylayout.api.NodeId;
 import com.sighs.apricitylayout.api.geometry.Position;
 import com.sighs.apricitylayout.api.geometry.Rect;
+import com.sighs.apricitylayout.api.geometry.BoxMetrics;
 import com.sighs.apricitylayout.api.scroll.ScrollInfo;
+import com.sighs.apricitylayout.api.scroll.ScrollPass;
+import com.sighs.apricitylayout.api.scroll.ScrollMetrics;
 import com.sighs.apricitylayout.api.scroll.ScrollProvider;
 import com.sighs.apricitylayout.api.geometry.Size;
 import com.sighs.apricitylayout.layout.Box;
@@ -201,53 +204,118 @@ public final class TreeState<C> {
         }
     }
 
+    ScrollLayout pass, suspended;
+
+    public boolean suspended(LayoutNode node) {
+        return pass == null && suspended != null && suspended.contains(node);
+    }
+
+    ScrollMetrics trial(LayoutNode node) {
+        return pass == null ? node.metrics : pass.current(node);
+    }
+
+    public ScrollPass beginScrollPass(List<NodeId> roots) {
+        if (suspended != null) suspended.cancel();
+        ScrollLayout session = new ScrollLayout(this);
+        for (NodeId root : roots) session.include(node(root));
+        return session;
+    }
+
+    public ScrollMetrics scrollMetrics(LayoutNode node) {
+        if (pass != null) return trial(node);
+        if (suspended(node)) return node.metrics;
+        if (node.scrollDependency != node.scrollVersion()) settle(node);
+        return node.metrics;
+    }
+
+    private void settle(LayoutNode root) {
+        ScrollLayout session = new ScrollLayout(this);
+        try (ScrollPass.Scope ignored = session.enter()) {
+            session.include(root);
+            while (!session.advance()) { /* synchronous host */ }
+            session.publish();
+        }
+    }
+
+    void guttersChanged(LayoutNode node) {
+        LayoutNode root = node.root();
+        for (LayoutNode n = node; n != null; n = n.parent) invalidate(n);
+        prepare(root, root.environment, true);
+        assignRootSize(root);
+    }
+
+    private void assignRootSize(LayoutNode root) {
+        LayoutConstraints constraints = root.constraints;
+        if (root.measure == null && constraints != null && constraints.widthMode() == MeasureMode.EXACTLY
+                && constraints.heightMode() == MeasureMode.EXACTLY)
+            root.size.set(new Size(constraints.width(), constraints.height()));
+    }
+
     public LayoutResult resolve(LayoutNode node) {
-        return query(node, () -> geometry(node));
+        if (suspended(node)) return node.result;
+        if (pass == null && ACTIVE.get() == null && node.scrollDependency != node.scrollVersion()
+                && (node.isScrollContainer() || node.scrollViewport())) settle(node);
+        LayoutResult result = query(node, () -> geometry(node));
+        if (pass != null) pass.stage(node, result);
+        else node.result = result;
+        return result;
     }
 
     private LayoutResult geometry(LayoutNode node) {
         FlowStyle style = node.getComputedStyle();
-        if ("none".equals(style.display)) return node.result = LayoutResult.hidden();
-        Position pos = Positioning.of(node);
-        Size used = Sizing.of(node);
-        Box box = Box.of(node);
-        Rect border = new Rect(pos.x, pos.y, used.width(), used.height());
-        Rect padding = new Rect(pos.x + box.getBorderLeft(), pos.y + box.getBorderTop(),
-                Math.max(0, used.width() - box.getBorderHorizontal()), Math.max(0, used.height() - box.getBorderVertical()));
-        Size inner = box.innerSize();
-        Rect content = new Rect(padding.x() + box.getPaddingLeft(), padding.y() + box.getPaddingTop(), inner.width(), inner.height());
-        double baseline = inner.height();
+        if ("none".equals(style.display)) return LayoutResult.hidden();
+        Position origin = Positioning.forRender(node);
+        BoxMetrics box = Box.of(node).metrics();
+        double baseline = box.innerSize().height();
         if (node.measure != null && node.measure.result() != null) baseline = node.measure.result().baseline();
         else if (node.inline != null && !node.textContent().isEmpty()) baseline = node.inlineContent().baseline();
-        return node.result = new LayoutResult(border, padding, content, inner, content.y() + baseline, true, !style.isInFlow() || FloatFlow.floats(node));
+        return LayoutResult.of(origin, box, baseline, !style.isInFlow() || FloatFlow.floats(node));
     }
 
     public LayoutReport compute(LayoutNode root, LayoutConstraints constraints, LayoutEnvironment<C> environment) {
         Objects.requireNonNull(constraints);
         Objects.requireNonNull(environment);
         if (root.parent != null) throw new IllegalArgumentException("Compute requires a root node");
+        if (suspended != null) suspended.cancel();
+        boolean shifted = false;
         for (LayoutNode node : scrollers) {
             if (node.root() != root) continue;
             ScrollInfo next = Objects.requireNonNull(node.scroll.get());
-            if (!next.matches(node.scrollInfo)) markDirty(node);
+            if (!next.matches(node.scrollInfo)) shifted = true;
             node.scrollInfo = next;
         }
         if (!environment.matches(root.environment) || !constraints.matches(root.constraints)) markSubtreeDirty(root);
-        if (root.source == null && !root.dirty) return new LayoutReport(0, root.subtreeCount, 0, true);
+        if (root.source == null && !root.dirty) {
+            if (!shifted) return new LayoutReport(0, root.subtreeCount, 0, true);
+            int moved = query(root, () -> updateOrigins(root));
+            return new LayoutReport(moved, root.subtreeCount - moved, 0, false);
+        }
         return query(root, () -> {
             LayoutMeasureCache.begin();
             try (MeasurementScope.MeasurementProbe probe = MeasurementScope.probeMeasurements()) {
                 root.constraints = constraints;
                 prepare(root, environment, false);
-                if (root.measure == null && constraints.widthMode() == MeasureMode.EXACTLY
-                        && constraints.heightMode() == MeasureMode.EXACTLY)
-                    root.size.set(new Size(constraints.width(), constraints.height()));
+                assignRootSize(root);
                 int computed = visit(root, false, false, false);
+                settle(root);
+                if (root.dirty) computed = visit(root, false, false, false);
+                else if (!scrollers.isEmpty()) updateOrigins(root); // Sticky limits depend on final overflow.
                 return new LayoutReport(computed, root.subtreeCount - computed, probe.count(), false);
             } finally {
                 LayoutMeasureCache.end();
             }
         });
+    }
+
+    // Scrolling affects visual origins and sticky offsets, never local measurements.
+    private int updateOrigins(LayoutNode node) {
+        if (!node.result.isVisible()) return 0;
+        Position position = Positioning.of(node);
+        LayoutResult previous = node.result;
+        node.result = previous.withPosition(position.x, position.y);
+        int count = previous == node.result ? 0 : 1;
+        for (LayoutNode child : node.children) count += updateOrigins(child);
+        return count;
     }
 
     // A sibling can shift a box or affect its flex/grid allocation. Descendants
@@ -274,7 +342,7 @@ public final class TreeState<C> {
         if (absolute && areaChanged) node.size.current = null;
         LayoutResult previous = node.result;
         if (hidden) node.result = LayoutResult.hidden();
-        else geometry(node);
+        else node.result = geometry(node);
         Rect before = previous.contentBox(), after = node.result.contentBox();
         boolean resized = previous.isVisible() != node.result.isVisible()
                 || before.width() != after.width() || before.height() != after.height();

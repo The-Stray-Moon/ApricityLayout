@@ -56,7 +56,7 @@ public final class IntrinsicMeasurement {
                 h = constraints.height();
             }
         }
-        MeasureInput input = new MeasureInput(w, h, wm, hm, font, font * 1.2);
+        MeasureInput input = new MeasureInput(Sizing.innerWidth(node, w), Sizing.innerHeight(node, h), wm, hm, font, font * 1.2);
         if (measured == null || !input.matches(lastInput) || lastMeasureVersion != node.layoutDependency()) {
             measured = Objects.requireNonNull(callback.apply(input));
             lastInput = input;
@@ -84,7 +84,7 @@ public final class IntrinsicMeasurement {
     // The final flex, grid or table allocation takes precedence over the preferred size.
     private static double availableWidth(LayoutNode node) {
         Double natural = Sizing.getNaturalContentWidthConstraint(node);
-        if (natural != null) return Math.max(0, natural);
+        if (natural != null) return Sizing.innerWidth(node, natural);
         boolean intrinsic = Sizing.isNaturalMeasurementContext();
         Box box = Box.of(node);
         if (!intrinsic) {
@@ -105,6 +105,6 @@ public final class IntrinsicMeasurement {
         else outer = basis - box.getMarginHorizontal();
         LayoutConstraints limits = node.constraints();
         if (limits != null) outer = limits.constrainWidth(outer);
-        return Math.max(0, outer - decoration - node.gutter(false));
+        return Sizing.innerWidth(node, outer - decoration);
     }
 }

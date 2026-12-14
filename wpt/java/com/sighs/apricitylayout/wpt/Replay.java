@@ -376,9 +376,11 @@ final class Replay {
                         boxes[i] = moved;
                         continue;
                     }
-                    Rect wrong = new Rect(moved.borderBox().x(), moved.borderBox().y(), r.width() + 7, r.height() + 7);
-                    boxes[i] = new LayoutResult(wrong, moved.paddingBox(), moved.contentBox(), moved.contentSize(),
-                            moved.baseline(), moved.isVisible(), moved.isOutOfFlow());
+                    BoxMetrics metrics = moved.boxMetrics();
+                    BoxMetrics wrong = new BoxMetrics(new Size(r.width() + 7, r.height() + 7),
+                            metrics.sides(), metrics.gutter());
+                    boxes[i] = LayoutResult.of(moved.renderOrigin(), wrong,
+                            moved.baseline() - moved.contentBox().y(), moved.isOutOfFlow());
                 }
             }
             compare(result, fixture, tree, boxes, inject);

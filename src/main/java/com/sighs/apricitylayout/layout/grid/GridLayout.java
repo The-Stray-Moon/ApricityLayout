@@ -163,14 +163,14 @@ public final class GridLayout {
         Double definiteHeight = Sizing.getExplicitContainingBlockHeight(parent);
         double basis = horizontal ? Sizing.getScaleWidth(parent) : definiteHeight == null ? Double.NaN : definiteHeight;
         Double declared = !horizontal && length.isPercent() && !Double.isFinite(basis) ? null : length.resolve(Double.isFinite(basis) ? basis : 0);
-        if (declared != null) return Math.max(0, declared - (style.isBorderBox() ? extent : 0));
+        if (declared != null) return Math.max(0, declared - (style.isBorderBox() ? extent : 0) - parent.gutter(!horizontal));
         if (horizontal) {
             Double constraint = Sizing.getNaturalContentWidthConstraint(parent);
-            if (constraint != null) return constraint;
+            if (constraint != null) return Sizing.innerWidth(parent, constraint);
             if (!style.inlineAxis(true) || Sizing.isNaturalMeasurementContext() || "inline-grid".equals(style.display)) return Double.NaN;
             Size assigned = resolveAssignedSize(parent);
-            if (assigned != null) return Math.max(0, assigned.width() - extent);
-            return Math.max(0, basis - extent - box.getMarginHorizontal());
+            if (assigned != null) return Sizing.innerWidth(parent, assigned.width() - extent);
+            return Sizing.innerWidth(parent, basis - extent - box.getMarginHorizontal());
         }
         return Double.NaN;
     }
@@ -811,8 +811,8 @@ public final class GridLayout {
         InlineContent text = item.text == null ? item.element.inlineContent() : item.text;
         if (text != null && text.content != null && !InlineContent.blank(text.content)) {
             Box box = item.element == null ? null : Box.of(item.element);
-            double inset = box == null ? 0 : box.getMarginTop() + box.getBorderTop() + box.getPaddingTop();
-            double contentWidth = Math.max(EPSILON, item.used.width() - (box == null ? 0 : box.getBorderHorizontal() + box.getPaddingHorizontal()));
+            double inset = box == null ? 0 : box.getMarginTop() + box.offset("top");
+            double contentWidth = Math.max(EPSILON, item.used.width() - (box == null ? 0 : box.offset("left") + box.offset("right")));
             double preceding = last ? text.measuredHeight(item.wrapped == null ? text.wrapAtWidth(contentWidth) : item.wrapped) - text.lineHeight : 0;
             return inset + text.baseline() + Math.max(0, preceding);
         }
@@ -861,10 +861,8 @@ public final class GridLayout {
 
     private static double edge(LayoutNode element, boolean horizontal, boolean end) {
         Box box = Box.of(element);
-        return horizontal ? end ? box.getMarginRight() + box.getBorderRight() + box.getPaddingRight()
-                : box.getMarginLeft() + box.getBorderLeft() + box.getPaddingLeft()
-                : end ? box.getMarginBottom() + box.getBorderBottom() + box.getPaddingBottom()
-                : box.getMarginTop() + box.getBorderTop() + box.getPaddingTop();
+        return horizontal ? end ? box.getMarginRight() + box.offset("right") : box.getMarginLeft() + box.offset("left")
+                : end ? box.getMarginBottom() + box.offset("bottom") : box.getMarginTop() + box.offset("top");
     }
 
     private static GridAxis subgridAxis(LayoutNode element, GridAxis parent, int start, int span, boolean horizontal) {
@@ -948,7 +946,7 @@ public final class GridLayout {
             }
             if (bound != null) {
                 Box box = Box.of(element);
-                available = Math.max(0, bound - (style.isBorderBox() ? horizontal
+                available = Math.max(0, bound - element.gutter(!style.inlineAxis(horizontal)) - (style.isBorderBox() ? horizontal
                         ? box.getBorderHorizontal() + box.getPaddingHorizontal()
                         : box.getBorderVertical() + box.getPaddingVertical() : 0));
             }
@@ -1022,7 +1020,7 @@ public final class GridLayout {
                 Double explicit = item.element.getComputedStyle().widthLength().resolve(area);
                 if (explicit != null && !child.columns.subgrid()) {
                     Box box = Box.of(item.element);
-                    child.width = Math.max(0, explicit - (item.element.getComputedStyle().isBorderBox()
+                    child.width = Sizing.innerWidth(item.element, explicit - (item.element.getComputedStyle().isBorderBox()
                             ? box.getPaddingHorizontal() + box.getBorderHorizontal() : 0));
                 }
                 sizeColumns(child);
@@ -1126,7 +1124,7 @@ public final class GridLayout {
                 if (!child.rows.subgrid() && (declared != null || alignment.is("normal") || alignment.is("stretch"))) {
                     Box childBox = Box.of(item.element);
                     child.height = declared == null ? Math.max(0, area - edge(item.element, false, false) - edge(item.element, false, true))
-                            : Math.max(0, declared - (childStyle.isBorderBox() ? childBox.getBorderVertical() + childBox.getPaddingVertical() : 0));
+                            : Sizing.innerHeight(item.element, declared - (childStyle.isBorderBox() ? childBox.getBorderVertical() + childBox.getPaddingVertical() : 0));
                     sizeRows(child);
                 }
             }
@@ -1250,16 +1248,17 @@ public final class GridLayout {
                 || !"absolute".equals(element.getComputedStyle().position)
                 || LAYOUT_IN_PROGRESS.get().contains(containingBlock)) return null;
         Box box = Box.of(containingBlock);
-        Size size = Sizing.of(containingBlock);
+        Size client = box.metrics().clientSize();
         GridPass result = getOrComputeLayout(containingBlock);
         if (result.columns == null) return null;
         FlowStyle grid = containingBlock.getComputedStyle();
         FlowStyle style = element.getComputedStyle();
-        double[] x = resolveAbsoluteAxis(result, grid, style, true, size.width() - box.getBorderHorizontal(),
+        double[] x = resolveAbsoluteAxis(result, grid, style, true, client.width(),
                 box.getPaddingLeft(), box.getPaddingRight());
-        double[] y = resolveAbsoluteAxis(result, grid, style, false, size.height() - box.getBorderVertical(),
+        double[] y = resolveAbsoluteAxis(result, grid, style, false, client.height(),
                 box.getPaddingTop(), box.getPaddingBottom());
-        return new Layout.ContainingArea(box.getBorderLeft() + x[0], box.getBorderTop() + y[0], Math.max(0, x[1] - x[0]), Math.max(0, y[1] - y[0]));
+        return new Layout.ContainingArea(box.getBorderLeft() + containingBlock.gutters().left() + x[0],
+                box.getBorderTop() + containingBlock.gutters().top() + y[0], Math.max(0, x[1] - x[0]), Math.max(0, y[1] - y[0]));
     }
 
     private static double[] resolveAbsoluteAxis(GridPass pass, FlowStyle grid, FlowStyle item, boolean horizontal,

@@ -1,57 +1,54 @@
 package com.sighs.apricitylayout.api.geometry;
 
-
+/** Geometry in document coordinates after scrolling and before visual transforms. */
 public final class LayoutResult {
-    private final Rect borderBox, paddingBox, contentBox;
-    private final Size contentSize;
-    private final double baseline;
+    private static final LayoutResult HIDDEN = new LayoutResult(Position.ZERO, BoxMetrics.ZERO, 0, false, false);
+    private final Position renderOrigin;
+    private final BoxMetrics metrics;
+    private final Rect borderBox, paddingBox, clientBox, contentBox;
+    private final double localBaseline;
     private final boolean visible, outOfFlow;
 
-    public LayoutResult(Rect borderBox, Rect paddingBox, Rect contentBox, Size contentSize, double baseline, boolean visible, boolean outOfFlow) {
-        this.borderBox = borderBox;
-        this.paddingBox = paddingBox;
-        this.contentBox = contentBox;
-        this.contentSize = contentSize;
-        this.baseline = baseline;
+    private LayoutResult(Position origin, BoxMetrics metrics, double localBaseline, boolean visible, boolean outOfFlow) {
+        this.renderOrigin = origin;
+        this.metrics = metrics;
+        this.localBaseline = localBaseline;
         this.visible = visible;
         this.outOfFlow = outOfFlow;
+        ResolvedEdges margin = metrics.margin(), border = metrics.border();
+        ResolvedEdges padding = metrics.padding(), gutter = metrics.gutter();
+        Size size = metrics.elementSize(), client = metrics.clientSize(), inner = metrics.innerSize();
+        borderBox = new Rect(origin.x + margin.left(), origin.y + margin.top(), size.width(), size.height());
+        paddingBox = new Rect(borderBox.x() + border.left(), borderBox.y() + border.top(),
+                size.width() - border.horizontal(), size.height() - border.vertical());
+        clientBox = new Rect(paddingBox.x() + gutter.left(), paddingBox.y() + gutter.top(), client.width(), client.height());
+        contentBox = new Rect(clientBox.x() + padding.left(), clientBox.y() + padding.top(), inner.width(), inner.height());
     }
 
-    public static LayoutResult hidden() {
-        Rect r = new Rect(0, 0, 0, 0);
-        return new LayoutResult(r, r, r, new Size(0, 0), 0, false, false);
+    /** The baseline is measured from the top of the content box. */
+    public static LayoutResult of(Position renderOrigin, BoxMetrics metrics, double localBaseline, boolean outOfFlow) {
+        return new LayoutResult(renderOrigin, metrics, localBaseline, true, outOfFlow);
     }
 
-    public Rect borderBox() {
-        return borderBox;
-    }
+    public static LayoutResult hidden() { return HIDDEN; }
+    /** Position before applying the node's own signed margins. Auto space is already allocated. */
+    public Position renderOrigin() { return renderOrigin; }
+    public BoxMetrics boxMetrics() { return metrics; }
+    public Rect borderBox() { return borderBox; }
+    /** Inside the border, including any reserved scrollbar space. */
+    public Rect paddingBox() { return paddingBox; }
+    /** Available area including padding, excluding scrollbar space. */
+    public Rect clientBox() { return clientBox; }
+    public Rect contentBox() { return contentBox; }
+    public Size contentSize() { return metrics.innerSize(); }
+    public double baseline() { return contentBox.y() + localBaseline; }
+    public boolean isVisible() { return visible; }
+    public boolean isOutOfFlow() { return outOfFlow; }
 
-    public Rect paddingBox() {
-        return paddingBox;
-    }
-
-    public Rect contentBox() {
-        return contentBox;
-    }
-
-    public Size contentSize() {
-        return contentSize;
-    }
-
-    public double baseline() {
-        return baseline;
-    }
-
-    public boolean isVisible() {
-        return visible;
-    }
-
-    public boolean isOutOfFlow() {
-        return outOfFlow;
-    }
-
+    /** Move the border box and all its dependent geometry together. */
     public LayoutResult withPosition(double x, double y) {
-        double dx = x - borderBox.x(), dy = y - borderBox.y();
-        return new LayoutResult(borderBox.withPosition(x, y), paddingBox.withPosition(paddingBox.x() + dx, paddingBox.y() + dy), contentBox.withPosition(contentBox.x() + dx, contentBox.y() + dy), contentSize, baseline + dy, visible, outOfFlow);
+        if (x == borderBox.x() && y == borderBox.y()) return this;
+        Position origin = new Position(x - metrics.margin().left(), y - metrics.margin().top());
+        return new LayoutResult(origin, metrics, localBaseline, visible, outOfFlow);
     }
 }

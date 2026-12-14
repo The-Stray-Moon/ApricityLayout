@@ -45,7 +45,7 @@ public final class Layout {
         double start = box.offset(horizontal ? "top" : style.reversedAxis(true) ? "right" : "left");
         InlineContent text = element.inlineContent();
         if (horizontal && text != null && !InlineContent.blank(text.content)) {
-            double width = Math.max(0, size.width() - box.getBorderHorizontal() - box.getPaddingHorizontal());
+            double width = Sizing.innerWidth(element, size.width() - box.getBorderHorizontal() - box.getPaddingHorizontal());
             double preceding = last ? Math.max(0, text.measuredHeight(text.wrapAtWidth(width)) - text.lineHeight) : 0;
             return start + text.baseline() + preceding;
         }
@@ -81,7 +81,7 @@ public final class Layout {
         Size assigned = TableLayout.resolveAssignedSize(element);
         if (assigned == null) return null;
         Box box = Box.of(element);
-        return Math.max(0, assigned.width() - box.getBorderHorizontal() - box.getPaddingHorizontal());
+        return Sizing.innerWidth(element, assigned.width() - box.getBorderHorizontal() - box.getPaddingHorizontal());
     }
 
     static ItemSize resolveItemSize(LayoutNode element, Box box, double width, double height,
@@ -116,7 +116,10 @@ public final class Layout {
     }
 
     static double autoContentHeightAtWidth(LayoutNode element, double width, double fallback) {
-        if (element.getComputedStyle().isFlexDisplay()) return FlexLayout.autoContentHeightAtWidth(element, width, fallback);
+        if (element.getComputedStyle().isFlexDisplay()) {
+            double gutter = element.gutter(true);
+            return FlexLayout.autoContentHeightAtWidth(element, Sizing.innerWidth(element, width), fallback - gutter) + gutter;
+        }
         return fallback;
     }
 

@@ -1,5 +1,6 @@
 package com.sighs.apricitylayout.api.style;
 
+import com.sighs.apricitylayout.api.scroll.ScrollbarStyle;
 import com.sighs.apricitylayout.api.geometry.Borders;
 import com.sighs.apricitylayout.api.geometry.Edges;
 import com.sighs.apricitylayout.api.geometry.Insets;
@@ -31,6 +32,7 @@ public final class LayoutStyle {
     private final FlexStyle flex;
     private final GridStyle grid;
     private final TableStyle table;
+    private final ScrollbarStyle scrollbar;
     private final Overflow overflowX, overflowY;
     private final Direction direction;
     private final WritingMode writingMode;
@@ -40,7 +42,10 @@ public final class LayoutStyle {
         template = b.template;
         aspectRatio = b.aspectRatio;
         contentBasis = b.contentBasis;
-        automaticMinHeight = b.automaticMinHeight == null ? b.overflowY == Overflow.VISIBLE : b.automaticMinHeight;
+        scrollbar = b.scrollbar;
+        overflowX = b.overflowX.pairedWith(b.overflowY);
+        overflowY = b.overflowY.pairedWith(b.overflowX);
+        automaticMinHeight = b.automaticMinHeight == null ? overflowY == Overflow.VISIBLE : b.automaticMinHeight;
         alignContent = b.alignContent;
         justifyContent = b.justifyContent;
         alignItems = b.alignItems;
@@ -66,8 +71,6 @@ public final class LayoutStyle {
         flex = b.flex;
         grid = b.grid;
         table = b.table;
-        overflowX = b.overflowX;
-        overflowY = b.overflowY;
         direction = b.direction;
         writingMode = b.writingMode;
         boxSizing = b.boxSizing;
@@ -202,6 +205,8 @@ public final class LayoutStyle {
         return table;
     }
 
+    public ScrollbarStyle scrollbar() { return scrollbar; }
+
     public Overflow overflowX() {
         return overflowX;
     }
@@ -249,6 +254,7 @@ public final class LayoutStyle {
         private FlexStyle flex = FlexStyle.defaults();
         private GridStyle grid = GridStyle.defaults();
         private TableStyle table = TableStyle.defaults();
+        private ScrollbarStyle scrollbar = ScrollbarStyle.OVERLAY;
         private Overflow overflowX = Overflow.VISIBLE, overflowY = Overflow.VISIBLE;
         private Direction direction = Direction.LTR;
         private WritingMode writingMode = WritingMode.HORIZONTAL_TB;
@@ -353,6 +359,11 @@ public final class LayoutStyle {
 
         public Builder table(TableStyle v) {
             table = v;
+            return this;
+        }
+
+        public Builder scrollbar(ScrollbarStyle value) {
+            scrollbar = java.util.Objects.requireNonNull(value);
             return this;
         }
 

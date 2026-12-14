@@ -11,6 +11,8 @@ import com.sighs.apricitylayout.api.style.LengthContext;
 import com.sighs.apricitylayout.api.NodeId;
 import com.sighs.apricitylayout.api.geometry.Position;
 import com.sighs.apricitylayout.api.scroll.ScrollInfo;
+import com.sighs.apricitylayout.api.scroll.ScrollMetrics;
+import com.sighs.apricitylayout.api.geometry.ResolvedEdges;
 import com.sighs.apricitylayout.api.geometry.Size;
 import com.sighs.apricitylayout.layout.Box;
 import com.sighs.apricitylayout.layout.Layout;
@@ -54,6 +56,8 @@ public final class LayoutNode extends NodeId {
     IntrinsicMeasurement measure;
     Object measureProvider, inlineProvider, scrollProvider;
     ScrollInfo scrollInfo;
+    ScrollMetrics metrics = ScrollMetrics.EMPTY;
+    long scrollDependency = Long.MIN_VALUE;
     InlineContent content;
     boolean localDirty = true;
     boolean hasAbsoluteDescendant;
@@ -222,11 +226,25 @@ public final class LayoutNode extends NodeId {
     }
 
     public boolean isScrollContainer() {
-        return source != null ? source.scrollContainer() : scroll != null;
+        return source != null ? source.scrollContainer() : scroll != null || style().overflowX().scrollable()
+                || style().overflowY().scrollable();
     }
 
     public double gutter(boolean horizontal) {
-        return source == null ? 0 : source.gutter(horizontal);
+        ResolvedEdges edges = gutters();
+        return horizontal ? edges.vertical() : edges.horizontal();
+    }
+
+    public boolean scrollViewport() { return source != null && source.scrollViewport(); }
+
+    public ResolvedEdges gutters() {
+        ScrollMetrics current = tree.trial(this);
+        if (current != ScrollMetrics.EMPTY) return current.gutter();
+        return ScrollLayout.initialGutter(this);
+    }
+
+    long scrollVersion() {
+        return 31 * layoutDependency() + textDependency();
     }
 
     private ScrollInfo scrollInfo() {
@@ -289,9 +307,10 @@ public final class LayoutNode extends NodeId {
     }
 
     public Size scrollContent() {
-        if (scroll == null) return Size.ZERO;
+        Size size = tree.trial(this).content();
+        if (source != null || scroll == null) return size;
         ScrollInfo s = scrollInfo();
-        return new Size(s.contentWidth(), s.contentHeight());
+        return new Size(Math.max(size.width(), s.contentWidth()), Math.max(size.height(), s.contentHeight()));
     }
 
     public InlineContent inlineContent() {

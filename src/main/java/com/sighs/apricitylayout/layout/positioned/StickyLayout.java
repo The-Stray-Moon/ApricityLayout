@@ -56,21 +56,18 @@ public final class StickyLayout {
             }
             if ("fixed".equals(ancestor.getComputedStyle().position)) break;
         }
-        Position portOrigin = Position.ZERO;
+        Position portOrigin;
         Size portSize;
-        if (scroller == null) {
-            LayoutNode root = element.root();
-            Size viewport = element.viewport();
-            portSize = root == null ? viewport : new Size(
-                    Math.max(0, viewport.width() - root.gutter(false)),
-                    Math.max(0, viewport.height() - root.gutter(true)));
+        if (scroller == null || scroller.scrollViewport()) {
+            Layout.ContainingArea viewport = Positioning.viewport(element);
+            portOrigin = new Position(viewport.x(), viewport.y());
+            portSize = new Size(viewport.width(), viewport.height());
         } else {
             Box box = Box.of(scroller);
             Position origin = Positioning.forRender(scroller, offsets, false);
-            portOrigin = new Position(origin.x + box.getMarginLeft() + box.getBorderLeft(),
-                    origin.y + box.getMarginTop() + box.getBorderTop());
-            Size content = box.innerSize();
-            portSize = new Size(content.width() + box.getPaddingHorizontal(), content.height() + box.getPaddingVertical());
+            portOrigin = new Position(origin.x + box.getMarginLeft() + box.getBorderLeft() + scroller.gutters().left(),
+                    origin.y + box.getMarginTop() + box.getBorderTop() + scroller.gutters().top());
+            portSize = box.metrics().clientSize();
         }
 
         Box containingBox = Box.of(containingBlock);
@@ -86,8 +83,8 @@ public final class StickyLayout {
             double height = content.height();
             if (containingBlock == scroller) {
                 Size scroll = scroller.scrollContent();
-                width = Math.max(width, scroll.width());
-                height = Math.max(height, scroll.height());
+                width = Math.max(width, scroll.width() - containingBox.getPaddingHorizontal());
+                height = Math.max(height, scroll.height() - containingBox.getPaddingVertical());
             }
             area = new Layout.ContainingArea(containingBox.offset("left"), containingBox.offset("top"), width, height);
         }

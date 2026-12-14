@@ -91,6 +91,16 @@ public final class Sizing {
                 contextWidth == null ? Double.NaN : contextWidth);
     }
 
+    // CSS dimensions and naturalAtContentWidth constraints include the scrollbar area.
+    // Children and text always receive the remaining space.
+    public static double innerWidth(LayoutNode element, double width) {
+        return Math.max(0, width - element.gutter(false));
+    }
+
+    public static double innerHeight(LayoutNode element, double height) {
+        return Math.max(0, height - element.gutter(true));
+    }
+
     public static Size naturalAtContentWidth(LayoutNode element, double contentWidth) {
         if (element == null) return Size.ZERO;
         double constrainedWidth = Math.max(0, contentWidth);
@@ -249,8 +259,11 @@ public final class Sizing {
         Dimension maxHeightLength = unsizedInline ? Dimension.AUTO : style.maxHeightLength();
         boolean fixedPositioned = "fixed".equals(style.position);
         boolean absolutePositioned = "absolute".equals(style.position) || fixedPositioned;
-        double contentWidth = contentSize.width();
-        double contentHeight = contentSize.height();
+        // Intrinsic contributions must leave room for the bars. Definite sizes below
+        // already include that space, even when a bar is wider than the available box.
+        double gutterWidth = element.gutter(false), gutterHeight = element.gutter(true);
+        double contentWidth = contentSize.width() + gutterWidth;
+        double contentHeight = contentSize.height() + gutterHeight;
         Double cachedParentWidth = absolutePositioned ? getContainingBlockPaddingBoxWidth(element) : null;
         Double explicitParentWidth = absolutePositioned && cachedParentWidth == null
                 ? getExplicitContainingBlockPaddingBoxWidth(element) : null;
@@ -308,8 +321,8 @@ public final class Sizing {
             double available = parentWidth - horizontalBox - box.getMarginHorizontal();
             if (hasLeft) available -= resolveLength(style.left, parentWidth, 0);
             if (hasRight) available -= resolveLength(style.right, parentWidth, 0);
-            double preferred = text.wrap(0).width();
-            double minimum = text.minWidth();
+            double preferred = text.wrap(0).width() + gutterWidth;
+            double minimum = text.minWidth() + gutterWidth;
             contentWidth = Math.min(preferred, Math.max(minimum, available));
         }
         if (absolutePositioned && unsetHeight && !hasIntrinsicSize(element)
@@ -447,22 +460,23 @@ public final class Sizing {
                 && reflowText && !unsizedInline && !style.isGridDisplay()
                 && !style.isFlexDisplay() && !"table".equals(style.display)) {
             InlineContent text = element.inlineContent();
-            double measured = text.measuredHeight(text.wrapAtWidth(Math.max(0, contentWidth - element.gutter(false))));
+            double measured = text.measuredHeight(text.wrapAtWidth(innerWidth(element, contentWidth))) + gutterHeight;
             contentHeight = clampContentExtent(measured, heightAdjustment, minHeightLength, maxHeightLength,
                     parentHeight, definiteParentHeight != null);
         }
         if (!shrinkFloat && (floating || floatAvoidanceWidth != null || NormalFlow.hasFloatExclusions(element))
                 && unsetHeight && !hasIntrinsicSize(element) && aspectRatio == null && !"table".equals(style.display)) {
             double measuredHeight = style.isGridDisplay() || style.isFlexDisplay() ? contentHeight
-                    : NormalFlow.contentAtWidth(element, contentWidth).height();
+                    : NormalFlow.contentAtWidth(element, innerWidth(element, contentWidth)).height() + gutterHeight;
             contentHeight = clampContentExtent(measuredHeight, heightAdjustment, minHeightLength, maxHeightLength,
                     parentHeight, definiteParentHeight != null);
         }
-        Size tableContent = Layout.constrainedContentSize(element, contentWidth);
+        Size tableContent = Layout.constrainedContentSize(element, innerWidth(element, contentWidth));
         if (tableContent != null) {
-            contentWidth = tableContent.width();
-            contentHeight = Math.max(tableContent.height(), unsetHeight
-                    ? clampContentExtent(tableContent.height(), heightAdjustment, minHeightLength, maxHeightLength,
+            contentWidth = tableContent.width() + gutterWidth;
+            double tableHeight = tableContent.height() + gutterHeight;
+            contentHeight = Math.max(tableHeight, unsetHeight
+                    ? clampContentExtent(tableHeight, heightAdjustment, minHeightLength, maxHeightLength,
                     parentHeight, definiteParentHeight != null) : contentHeight);
         }
 
@@ -556,7 +570,7 @@ public final class Sizing {
             for (int index = 0; index < route.length; index++) {
                 Double constrainedWidth = constraints.get(route[index]);
                 if (constrainedWidth == null) continue;
-                double width = Math.max(0, constrainedWidth);
+                double width = index == 0 ? constrainedWidth : innerWidth(route[index], constrainedWidth);
                 for (int walk = index - 1; walk > 0; walk--) {
                     width = resolveAncestorContentWidth(route[walk], width);
                 }
@@ -593,7 +607,7 @@ public final class Sizing {
                 ? Math.max(0, resolved - (style.isBorderBox() ? decoration : 0))
                 : Math.max(0, containingWidth - decoration
                         - (shouldFillAvailableBlockWidth(current, style) ? box.getMarginHorizontal() : 0));
-        return clampScaleWidth(current, style, width, containingWidth);
+        return innerWidth(current, clampScaleWidth(current, style, width, containingWidth));
     }
 
     /**
@@ -664,7 +678,7 @@ public final class Sizing {
             boolean hasUsableSize = false;
             if (cachedSize != null) {
                 double innerHeight = Box.of(current).innerSize().height();
-                if (innerHeight > 0) {
+                if (innerHeight > 0 || current.gutter(true) > 0) {
                     scaleHeight = innerHeight;
                     hasUsableSize = true;
                 }
@@ -679,7 +693,7 @@ public final class Sizing {
                         Box currentBox = Box.of(current);
                         resolvedHeight -= currentBox.getBorderVertical() + currentBox.getPaddingVertical();
                     }
-                    scaleHeight = Math.max(0, resolvedHeight);
+                    scaleHeight = innerHeight(current, resolvedHeight);
                     hasUsableSize = true;
                 }
             }
@@ -702,8 +716,8 @@ public final class Sizing {
     private static Double containingBlockPaddingBoxExtent(LayoutNode element, boolean horizontal, boolean explicit) {
         LayoutNode cb = Positioning.findContainingBlock(element);
         if (cb == null) {
-            Size viewport = element.viewport();
-            return Math.max(0, horizontal ? viewport.width() : viewport.height());
+            Layout.ContainingArea viewport = Positioning.viewport(element);
+            return horizontal ? viewport.width() : viewport.height();
         }
         if (isResolving(cb) && cb.size.get() == null && !explicit) return null;
         Layout.ContainingArea gridArea = Layout.containingArea(element, cb);
@@ -713,16 +727,11 @@ public final class Sizing {
         if (explicit) {
             Double content = horizontal ? resolveOwnExplicitContentWidth(cb) : resolveOwnExplicitContentHeight(cb);
             if (content == null) return null;
-            return Math.max(0, content + (horizontal ? cbBox.getPaddingHorizontal() : cbBox.getPaddingVertical()));
+            return horizontal ? innerWidth(cb, content) + cbBox.getPaddingHorizontal()
+                    : content + cbBox.getPaddingVertical();
         }
-        Size cbSize = cb.size.get();
-        if (cbSize == null) {
-            if (isResolving(cb)) return null;
-            cbSize = Sizing.of(cb);
-        }
-        return Math.max(0, horizontal
-                ? cbSize.width() - cbBox.getBorderHorizontal()
-                : cbSize.height() - cbBox.getBorderVertical());
+        Size client = cbBox.metrics().clientSize();
+        return horizontal ? client.width() : client.height();
     }
 
     public static Double getContainingBlockPaddingBoxHeight(LayoutNode element) {
@@ -749,7 +758,7 @@ public final class Sizing {
         if (parentSize == null) return null;
         if (Layout.indefiniteFlexHeight(parent) || indefiniteColumnHeight(parent)) return null;
         Box parentBox = Box.of(parent);
-        return Math.max(0, parentSize.height() - parentBox.getBorderVertical() - parentBox.getPaddingVertical());
+        return parentBox.innerSize().height();
     }
 
     public static Double getContainingBlockPaddingBoxWidth(LayoutNode element) {
@@ -771,8 +780,8 @@ public final class Sizing {
     private static Double cachedContainingBlockPaddingBoxExtent(LayoutNode element, boolean horizontal) {
         LayoutNode cb = Positioning.findContainingBlock(element);
         if (cb == null) {
-            Size viewport = element.viewport();
-            return Math.max(0, horizontal ? viewport.width() : viewport.height());
+            Layout.ContainingArea viewport = Positioning.viewport(element);
+            return horizontal ? viewport.width() : viewport.height();
         }
         Size cbSize = cb.size.get();
         if (cbSize == null) return null;
@@ -781,10 +790,8 @@ public final class Sizing {
             if (element.size.get() == null || area == null) return null;
             return horizontal ? area.width() : area.height();
         }
-        Box cbBox = Box.of(cb);
-        return Math.max(0, horizontal
-                ? cbSize.width() - cbBox.getBorderHorizontal()
-                : cbSize.height() - cbBox.getBorderVertical());
+        Size client = Box.of(cb).metrics().clientSize();
+        return horizontal ? client.width() : client.height();
     }
 
     private static Double getExplicitContainingBlockPaddingBoxWidth(LayoutNode element) {
@@ -804,6 +811,7 @@ public final class Sizing {
             return Double.isNaN(memo) ? null : memo;
         }
         Double result = resolveOwnExplicitContentHeightUncached(element);
+        if (result != null) result = innerHeight(element, result);
         renderer.explicitHeightMemoDep = memoDep;
         renderer.explicitHeightMemoValue = result == null ? Double.NaN : result;
         return result;
