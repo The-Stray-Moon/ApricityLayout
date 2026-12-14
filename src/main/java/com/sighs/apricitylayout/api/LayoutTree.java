@@ -226,6 +226,10 @@ public final class LayoutTree<C> {
         return query(node, Sizing::getCachedContainingBlockPaddingBoxHeight);
     }
 
+    public Double assignedTextContentWidth(NodeId node) {
+        return query(node, Layout::assignedTextContentWidth);
+    }
+
     public List<DirectTextLayout> directTextLayouts(NodeId node) {
         return query(node, Layout::computeDirectTextLayouts);
     }
