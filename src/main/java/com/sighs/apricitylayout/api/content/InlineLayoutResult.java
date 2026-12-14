@@ -6,6 +6,7 @@ import com.sighs.apricitylayout.api.geometry.Position;
 
 
 import com.sighs.apricitylayout.api.content.InlineContent.InlineRun;
+import com.sighs.apricitylayout.api.content.InlineContent.WrappedText;
 import java.util.Collections;
 import java.util.List;
 
@@ -29,24 +30,36 @@ public final class InlineLayoutResult {
         private final InlineContent text;
         private final double x;
         private final double y;
-        private final List<String> lines;
-        private final double maxWidth;
+        private final WrappedText wrapped;
         private final double lastLineWidth;
         private final boolean startedOnNewLine;
-        private final int sourceStart;
 
-        public TextRunLayout(InlineRun node, NodeId owner, InlineContent text, double x, double y, List<String> lines,
-                             double maxWidth, double lastLineWidth, boolean startedOnNewLine, int sourceStart) {
+        public TextRunLayout(InlineRun node, NodeId owner, InlineContent text, double x, double y,
+                             WrappedText wrapped, double lastLineWidth, boolean startedOnNewLine) {
             this.node = node;
             this.owner = owner;
             this.text = text;
             this.x = x;
             this.y = y;
-            this.lines = lines;
-            this.maxWidth = maxWidth;
+            this.wrapped = wrapped;
             this.lastLineWidth = lastLineWidth;
             this.startedOnNewLine = startedOnNewLine;
-            this.sourceStart = sourceStart;
+        }
+
+        /** For host-supplied contiguous lines or an individual fragment alongside a float. */
+        public TextRunLayout(InlineRun node, NodeId owner, InlineContent text, double x, double y, List<String> lines,
+                             double maxWidth, double lastLineWidth, boolean startedOnNewLine, int sourceStart) {
+            this(node, owner, text, x, y, new WrappedText(lines, offsets(lines, sourceStart), maxWidth),
+                    lastLineWidth, startedOnNewLine);
+        }
+
+        private static int[] offsets(List<String> lines, int start) {
+            int[] offsets = new int[lines.size()];
+            for (int i = 0; i < lines.size(); i++) {
+                offsets[i] = start;
+                start += lines.get(i).length();
+            }
+            return offsets;
         }
 
         public TextRunLayout(InlineRun node, NodeId owner, InlineContent text, double x, double y, List<String> lines,
@@ -74,12 +87,17 @@ public final class InlineLayoutResult {
             return y;
         }
 
+        /** The displayed lines and their UTF-16 offsets in this run's text. */
+        public WrappedText wrapped() {
+            return wrapped;
+        }
+
         public List<String> lines() {
-            return lines;
+            return wrapped.lines();
         }
 
         public double maxWidth() {
-            return maxWidth;
+            return wrapped.width();
         }
 
         public double lastLineWidth() {
@@ -91,19 +109,19 @@ public final class InlineLayoutResult {
         }
 
         public int sourceStart() {
-            return sourceStart;
+            return lineCount() == 0 ? 0 : wrapped.starts()[0];
         }
 
         public TextRunLayout withX(double newX) {
-            return new TextRunLayout(node, owner, text, newX, y, lines, maxWidth, lastLineWidth, startedOnNewLine, sourceStart);
+            return new TextRunLayout(node, owner, text, newX, y, wrapped, lastLineWidth, startedOnNewLine);
         }
 
         public int lineCount() {
-            return lines == null ? 0 : lines.size();
+            return wrapped.lines().size();
         }
 
         public TextRunLayout withY(double newY) {
-            return new TextRunLayout(node, owner, text, x, newY, lines, maxWidth, lastLineWidth, startedOnNewLine, sourceStart);
+            return new TextRunLayout(node, owner, text, x, newY, wrapped, lastLineWidth, startedOnNewLine);
         }
     }
 

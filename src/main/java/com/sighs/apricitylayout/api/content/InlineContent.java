@@ -97,12 +97,22 @@ public abstract class InlineContent {
 
     /** A non-positive or infinite width requests the natural lines. Treat the cached result as read-only. */
     public WrappedText wrap(double available) {
-        double width = available > 0 && Double.isFinite(available) ? available : 0;
-        WrapMemo memo = width == 0 ? natural : constrained;
+        return cachedWrap(available > 0 ? available : Double.POSITIVE_INFINITY);
+    }
+
+    /** Wrap at the allocated content width, including a box with no space left. */
+    public WrappedText wrapAtWidth(double available) {
+        if (available <= 0 && whiteSpace.allowsSoftWrap()) return cachedWrap(0);
+        return wrap(available);
+    }
+
+    private WrappedText cachedWrap(double width) {
+        boolean bounded = Double.isFinite(width);
+        WrapMemo memo = bounded ? constrained : natural;
         if (memo != null && memo.matches(this, width)) return memo.result;
         memo = new WrapMemo(this, width, LineBoxLayout.wrap(this, width));
-        if (width == 0) natural = memo;
-        else constrained = memo;
+        if (bounded) constrained = memo;
+        else natural = memo;
         return memo.result;
     }
 

@@ -16,11 +16,11 @@ final class TextBreaks {
 
     static LineBreak line(InlineContent glyphs, String text, int start, double available, boolean minimum) {
         WhiteSpace mode = glyphs.whiteSpace;
-        boolean constrained = available > 0 && Double.isFinite(available);
+        boolean constrained = available >= 0 && Double.isFinite(available);
         if (!mode.allowsSoftWrap() || !minimum && !constrained) return hardLine(text, start, mode);
         int fit = minimum ? start : fittingEnd(glyphs, text, start, available);
         boolean emergency = glyphs.overflowWrap != OverflowWrap.NORMAL && !minimum;
-        boolean every = glyphs.wordBreak == WordBreak.BREAK_ALL || minimum && glyphs.overflowWrap == OverflowWrap.ANYWHERE;
+        boolean anywhereMinimum = minimum && glyphs.overflowWrap == OverflowWrap.ANYWHERE;
         int bestEnd = start, bestNext = start;
         int cursor = start;
         while (cursor < text.length()) {
@@ -34,7 +34,7 @@ final class TextBreaks {
                     if (emergency && fit > start) return new LineBreak(fit, fit);
                 }
                 if (word < text.length() && !hardBreak(text, word, mode) && !isSpace(text.charAt(word), mode)
-                        && !every && !opportunity(glyphs, cp, text.codePointAt(word))) {
+                        && !anywhereMinimum && !opportunity(glyphs, cp, text.codePointAt(word))) {
                     if (word > fit && emergency) return new LineBreak(word, word);
                     cursor = word;
                     continue;
@@ -57,13 +57,21 @@ final class TextBreaks {
     }
 
     private static boolean opportunity(InlineContent text, int previous, int next) {
-        if (text.hyphenBreak && (previous == '-' || previous == 0x2010)) return true;
-        if (text.wordBreak == WordBreak.KEEP_ALL) return false;
         // Unicode line breaking forbids a closing mark at the start of a line and
         // an opening mark at the end of a line.  CJK text commonly has no spaces,
         // so these checks must run before the script-based break opportunity.
         if (closingPunctuation(next) || openingPunctuation(previous)) return false;
-        return cjk(previous) || cjk(next);
+        if (text.hyphenBreak && (previous == '-' || previous == 0x2010)) return true;
+        if (text.wordBreak == WordBreak.BREAK_ALL) return true;
+        // Full-width marks permit a break on their outer side, even under keep-all.
+        if (fullWidthMark(next) && openingPunctuation(next)
+                || fullWidthMark(previous) && closingPunctuation(previous)) return true;
+        return text.wordBreak != WordBreak.KEEP_ALL && (cjk(previous) || cjk(next));
+    }
+
+    private static boolean fullWidthMark(int cp) {
+        return cp >= 0x3000 && cp <= 0x303F || cp >= 0xFE10 && cp <= 0xFE1F
+                || cp >= 0xFF00 && cp <= 0xFFEF;
     }
 
     private static boolean closingPunctuation(int cp) {

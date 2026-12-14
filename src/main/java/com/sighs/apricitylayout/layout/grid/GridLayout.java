@@ -391,7 +391,7 @@ public final class GridLayout {
         if (item.element == null) {
             if (horizontal)
                 return minimum ? item.text.minWidth() : item.text.wrap(0).width();
-            return item.text.measuredHeight(item.text.wrap(Math.max(EPSILON, columns.span(item.column, item.columnSpan))));
+            return item.text.measuredHeight(item.text.wrapAtWidth(columns.span(item.column, item.columnSpan)));
         }
         LayoutNode element = item.element;
         Box box = Box.of(element);
@@ -708,7 +708,7 @@ public final class GridLayout {
         double areaWidth = horizontal ? inline : block;
         double areaHeight = horizontal ? block : inline;
         if (item.element == null) {
-            item.wrapped = item.text.wrap(Math.max(EPSILON, areaWidth));
+            item.wrapped = item.text.wrapAtWidth(areaWidth);
             item.text.size = new Size(item.wrapped.width(), item.text.measuredHeight(item.wrapped));
             return item.text.size;
         }
@@ -813,8 +813,8 @@ public final class GridLayout {
             Box box = item.element == null ? null : Box.of(item.element);
             double inset = box == null ? 0 : box.getMarginTop() + box.getBorderTop() + box.getPaddingTop();
             double contentWidth = Math.max(EPSILON, item.used.width() - (box == null ? 0 : box.getBorderHorizontal() + box.getPaddingHorizontal()));
-            int lines = item.wrapped == null ? text.wrap(contentWidth).lines().size() : item.wrapped.lines().size();
-            return inset + text.baseline() + (last ? Math.max(0, lines - 1) * text.lineHeight : 0);
+            double preceding = last ? text.measuredHeight(item.wrapped == null ? text.wrapAtWidth(contentWidth) : item.wrapped) - text.lineHeight : 0;
+            return inset + text.baseline() + Math.max(0, preceding);
         }
         if (item.element == null) return item.used.height();
         boolean horizontal = item.owner.element.getComputedStyle().inlineAxis(true);

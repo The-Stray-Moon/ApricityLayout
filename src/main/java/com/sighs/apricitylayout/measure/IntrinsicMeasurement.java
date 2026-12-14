@@ -78,7 +78,7 @@ public final class IntrinsicMeasurement {
     private static InlineContent.WrappedText wrap(LayoutNode node, InlineContent text) {
         if (!text.whiteSpace.allowsSoftWrap()) return text.wrap(0);
         if (Sizing.isMinContentMeasurementContext()) return text.minContentWrap();
-        return text.wrap(availableWidth(node));
+        return text.wrapAtWidth(availableWidth(node));
     }
 
     // The final flex, grid or table allocation takes precedence over the preferred size.
@@ -95,13 +95,13 @@ public final class IntrinsicMeasurement {
         FlowStyle style = node.getComputedStyle();
         boolean unconstrained = intrinsic && !Sizing.hasNaturalWidthConstraint(node);
         if (unconstrained && (style.width.auto() || style.width.dependsOnPercentage()
-                && node.parent() != null && !Sizing.hasDefiniteAutoResolvedWidth(node.parent()))) return 0;
+                && node.parent() != null && !Sizing.hasDefiniteAutoResolvedWidth(node.parent()))) return Double.POSITIVE_INFINITY;
         double basis = Sizing.getScaleWidth(node);
         Double width = style.width.resolve(basis);
         double decoration = box.getBorderHorizontal() + box.getPaddingHorizontal();
         double outer;
         if (width != null) outer = width + (style.isBorderBox() ? 0 : decoration);
-        else if ("inline".equals(style.display) || "inline-block".equals(style.display)) return 0;
+        else if ("inline".equals(style.display) || "inline-block".equals(style.display)) return Double.POSITIVE_INFINITY;
         else outer = basis - box.getMarginHorizontal();
         LayoutConstraints limits = node.constraints();
         if (limits != null) outer = limits.constrainWidth(outer);

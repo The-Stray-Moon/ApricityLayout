@@ -75,7 +75,7 @@ public final class NormalFlow {
     }
 
     public static Size contentAtWidth(LayoutNode element, double width) {
-        return getOrComputeFlowLayout(element, Math.max(0.000001, width)).metrics().contentSize();
+        return getOrComputeFlowLayout(element, Math.max(0, width)).metrics().contentSize();
     }
 
     public static Double floatAvoidanceWidth(LayoutNode element) {
@@ -214,7 +214,7 @@ public final class NormalFlow {
         Double explicitWidth = style.widthLength().resolve(parentWidth);
         Double maxWidth = style.maxWidthLength().resolve(parentWidth);
         if (natural && explicitWidth == null && (maxWidth == null || FloatFlow.floats(element)) && !Sizing.hasNaturalWidthConstraint(element)) {
-            return 0;
+            return Double.POSITIVE_INFINITY;
         }
         double resolved = explicitWidth == null ? parentWidth : explicitWidth;
         if (explicitWidth != null && style.isBorderBox()) resolved -= horizontalBox;
@@ -458,12 +458,12 @@ public final class NormalFlow {
             if (text != null) placeTextAroundFloats(textOwner, node, text, state);
             return;
         }
-        TextRunLayout run = LineBoxLayout.layoutTextRun(owner, node, content, state.lineLimit,
+        TextRunLayout run = LineBoxLayout.layoutTextRun(owner, node, content, state.textLineLimit,
                 state.cursorX, state.cursorY, state.pendingSpace);
         if (run == null) return;
         if (run.startedOnNewLine()) {
             commitLineBreak(state);
-            run = LineBoxLayout.layoutTextRun(owner, node, content, state.lineLimit, state.cursorX, state.cursorY);
+            run = LineBoxLayout.layoutTextRun(owner, node, content, state.textLineLimit, state.cursorX, state.cursorY);
             if (run == null) return;
         }
         InlineContent text = run.text();
@@ -761,7 +761,7 @@ public final class NormalFlow {
                 continue;
             }
             FloatLayout.Span span = FloatLayout.span(state.floats, state.cursorY, Math.max(height, state.lineHeight), state.lineLimit);
-            InlineContent.LineBreak line = text.first(content, start, Math.max(0.000001, span.right() - state.cursorX));
+            InlineContent.LineBreak line = text.first(content, start, Math.max(0, span.right() - state.cursorX));
             String lineText = content.substring(start, line.end());
             if (collapse && line.next() < content.length()) lineText = lineText.replaceFirst("\\s+$", "");
             double width = text.width(lineText);
@@ -1162,6 +1162,7 @@ public final class NormalFlow {
         private int firstLineRun;
         private double previousBlockTop;
         private double lineLimit;
+        private double textLineLimit;
         private double columnWidth, maxColumnHeight;
         private LayoutNode target;
         private double cursorX = 0;
@@ -1184,7 +1185,9 @@ public final class NormalFlow {
         }
 
         private void reset(double lineLimit, LayoutNode target) {
-            this.lineLimit = Math.max(0, lineLimit);
+            // Text needs to distinguish an empty box from a max-content measurement.
+            this.textLineLimit = Math.max(0, lineLimit);
+            this.lineLimit = Double.isFinite(lineLimit) ? textLineLimit : 0;
             this.columnWidth = 0;
             this.maxColumnHeight = 0;
             this.target = target;

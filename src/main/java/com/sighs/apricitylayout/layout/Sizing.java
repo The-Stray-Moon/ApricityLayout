@@ -311,7 +311,6 @@ public final class Sizing {
             double preferred = text.wrap(0).width();
             double minimum = text.minWidth();
             contentWidth = Math.min(preferred, Math.max(minimum, available));
-            if (unsetHeight) contentHeight = text.measuredHeight(text.wrap(contentWidth));
         }
         if (absolutePositioned && unsetHeight && !hasIntrinsicSize(element)
                 && hasTop && hasBottom && definiteParentHeight != null && stretchesBetweenInsets(element, false)) {
@@ -433,13 +432,22 @@ public final class Sizing {
                 constrainedContentWidth = clampContentExtent(constrainedContentWidth, widthAdjustment, minWidthLength, maxWidthLength, parentWidth, true);
             }
         }
+        // A max-width, two absolute insets, or the final item allocation can narrow
+        // a text block after its preferred height was measured. Use the same inner
+        // width as its line boxes, without overriding a definite or stretched height.
+        // A constrained float supplies its children with the available space. Their
+        // own percentage widths can still make the actual lines narrower.
+        boolean reflowText = !intrinsicMeasurement || !isMinContentMeasurementContext()
+                && (constrainedContentWidth != contentWidth || absolutePositioned && hasLeft && hasRight
+                || naturalWidthConstraint != null && parent != null && FloatFlow.floats(parent));
         contentWidth = constrainedContentWidth;
         contentHeight = constrainedContentHeight;
-        if (isText && unsetHeight && !element.textControl() && !element.hasIntrinsicSize()
-                && !flexMainHeightAssigned && !flexCrossHeightStretched && element.parent() != null
-                && FloatFlow.floats(element.parent()) && (!intrinsicMeasurement || naturalWidthConstraint != null)) {
+        if (isText && unsetHeight && !insetResolvedHeight && !element.textControl() && !element.hasIntrinsicSize()
+                && !flexMainHeightAssigned && !flexCrossHeightStretched && aspectRatio == null
+                && reflowText && !unsizedInline && !style.isGridDisplay()
+                && !style.isFlexDisplay() && !"table".equals(style.display)) {
             InlineContent text = element.inlineContent();
-            double measured = text.measuredHeight(text.wrap(Math.max(0.000001, contentWidth)));
+            double measured = text.measuredHeight(text.wrapAtWidth(Math.max(0, contentWidth - element.gutter(false))));
             contentHeight = clampContentExtent(measured, heightAdjustment, minHeightLength, maxHeightLength,
                     parentHeight, definiteParentHeight != null);
         }
@@ -456,12 +464,6 @@ public final class Sizing {
             contentHeight = Math.max(tableContent.height(), unsetHeight
                     ? clampContentExtent(tableContent.height(), heightAdjustment, minHeightLength, maxHeightLength,
                     parentHeight, definiteParentHeight != null) : contentHeight);
-        }
-        if (absolutePositioned && unsetWidth && !(hasLeft && hasRight) && unsetHeight
-                && !insetResolvedHeight && isText && !(element.textControl()) && !intrinsicMeasurement) {
-            InlineContent text = element.inlineContent();
-            contentHeight = clampContentExtent(text.measuredHeight(text.wrap(contentWidth)), heightAdjustment,
-                    minHeightLength, maxHeightLength, parentHeight, definiteParentHeight != null);
         }
 
         double totalWidth = contentWidth + horizontalBox;

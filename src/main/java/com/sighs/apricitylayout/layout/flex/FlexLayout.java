@@ -937,7 +937,7 @@ public final class FlexLayout {
         // remains a participant when generated elements are present, so its
         // line box must contribute to the automatic cross size alongside
         // concrete child boxes. 此处处于父容器 resolve 期间，匿名文本的换行
-        // 宽度由 override 显式给定（resolveDirectTextWrapWidth 的守卫 2 会返回 0），
+        // 宽度由 override 显式给定（resolveDirectTextWrapWidth 的守卫 2 会返回无限宽），
         // 否则定宽 auto 高容器的内容高仍按单行文本计算。
         double crossSize = 0;
         for (FlexParticipant participant : buildParticipants(parent, items, Math.max(0, availableMain))) {
@@ -1526,7 +1526,7 @@ public final class FlexLayout {
         if (assigned != null) return assigned;
         if ("inline-flex".equalsIgnoreCase(style.display) || Sizing.isNaturalMeasurementContext()
                 && !Sizing.fillsAvailableBlockWidth(parent)) {
-            return 0;
+            return Double.POSITIVE_INFINITY;
         }
 
         double containingBlockWidth = Sizing.getScaleWidth(parent);
@@ -1831,14 +1831,11 @@ public final class FlexLayout {
     }
 
     private static List<FlexParticipant> buildParticipants(LayoutNode parent, List<LayoutNode> flowItems) {
-        return buildParticipants(parent, flowItems, 0);
+        return buildParticipants(parent, flowItems, resolveDirectTextWrapWidth(parent));
     }
 
     private static List<FlexParticipant> buildParticipants(LayoutNode parent, List<LayoutNode> flowItems,
-                                                           double directTextWrapWidthOverride) {
-        double wrapWidth = directTextWrapWidthOverride > 0
-                ? directTextWrapWidthOverride
-                : resolveDirectTextWrapWidth(parent);
+                                                           double wrapWidth) {
         ArrayList<FlexParticipant> participants = new ArrayList<>();
         if (parent == null) return participants;
         int flowIndex = 0;
@@ -1886,14 +1883,13 @@ public final class FlexLayout {
      * 折行）；多个匿名项各自按容器全宽折行、彼此不感知。
      */
     private static double resolveDirectTextWrapWidth(LayoutNode parent) {
-        if (parent == null) return 0;
+        if (parent == null) return Double.POSITIVE_INFINITY;
         if (Sizing.isNaturalMeasurementContext()) {
             Double contextWidth = Sizing.getNaturalMeasurementWidthContext(parent);
-            return contextWidth == null ? 0 : Math.max(0, contextWidth);
+            return contextWidth == null ? Double.POSITIVE_INFINITY : Math.max(0, contextWidth);
         }
-        if (Sizing.isResolving(parent)) return 0;
-        double width = Box.of(parent).innerSize().width();
-        return width > 0 ? width : 0;
+        if (Sizing.isResolving(parent)) return Double.POSITIVE_INFINITY;
+        return Math.max(0, Box.of(parent).innerSize().width());
     }
 
     /**
@@ -1902,8 +1898,8 @@ public final class FlexLayout {
     private static FlexParticipant buildDirectTextParticipant(LayoutNode parent, String rawContent, double wrapWidth) {
         InlineContent text = Layout.directText(parent, rawContent);
         if (text == null) return null;
-        InlineContent.WrappedText wrapped = text.wrap(wrapWidth);
-        if (wrapWidth > 0 && wrapped.lines().size() > 1) {
+        InlineContent.WrappedText wrapped = text.wrapAtWidth(wrapWidth);
+        if (wrapWidth > 0 && Double.isFinite(wrapWidth) && wrapped.lines().size() > 1) {
             // 精确贴合守卫（与上方 re-wrap FP roundoff 注释同源）：折行的逐码点
             // 累加宽与整段测量存在字距/浮点微差，shrink-to-fit 容器的可用宽又
             // 恰好等于文本 max-content 宽时会把恰好放得下的整段错折成两行。

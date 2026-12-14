@@ -60,20 +60,51 @@ class TextBreaksTest {
     }
 
     @Test
-    void cjkClosingPunctuationStaysWithThePreviousLine() {
-        Glyphs text = new Glyphs("你好，世界");
-        assertEquals(asList("你", "好，", "世界"), text.wrap(2).lines());
-        assertArrayEquals(new int[]{0, 1, 3}, text.wrap(2).starts());
+    void cjkPunctuationStaysAttachedEvenWithBreakAll() {
+        Glyphs text = fixedWidth("你好，世界", 16);
+        for (WordBreak mode : asList(WordBreak.NORMAL, WordBreak.BREAK_ALL)) {
+            text.wordBreak = mode;
+            text.content = "你好，世界";
+            assertEquals(asList("你", "好，", "世界"), text.wrap(32).lines());
+            assertArrayEquals(new int[]{0, 1, 3}, text.wrap(32).starts());
+            assertEquals(32, text.minWidth());
+            text.content = "你好（世界";
+            assertEquals(asList("你好", "（世", "界"), text.wrap(32).lines());
+            assertArrayEquals(new int[]{0, 2, 4}, text.wrap(32).starts());
+            assertEquals(32, text.minWidth());
+            assertEquals(asList("你好", "（世界"), text.wrap(48).lines());
+        }
     }
 
     @Test
-    void cjkOpeningPunctuationDoesNotRemainAtTheEndOfALine() {
-        Glyphs text = new Glyphs("你好（世界");
-        assertEquals(asList("你好", "（世", "界"), text.wrap(2).lines());
-        assertArrayEquals(new int[]{0, 2, 4}, text.wrap(2).starts());
+    void keepAllCanBreakAfterAFullWidthCommaBeforeUsingEmergencyBreaks() {
+        Glyphs text = fixedWidth("你好，世界", 16);
+        text.wordBreak = WordBreak.KEEP_ALL;
+        assertEquals(asList("你好，", "世界"), text.wrap(32).lines());
+        assertEquals(48, text.minWidth());
+        text.overflowWrap = OverflowWrap.ANYWHERE;
+        assertEquals(asList("你好", "，", "世界"), text.wrap(32).lines());
+        assertEquals(16, text.minWidth());
+    }
 
-        text.content = "甲乙（丙丁";
-        assertEquals(asList("甲乙", "（丙丁"), text.wrap(3).lines());
+    @Test
+    void latinWordsBreakOnTheOuterSideOfFullWidthPunctuation() {
+        Glyphs text = fixedWidth("abc，def", 10);
+        assertEquals(asList("abc，", "def"), text.wrap(40).lines());
+        assertEquals(40, text.minWidth());
+        text.content = "abc（def";
+        assertEquals(asList("abc", "（def"), text.wrap(40).lines());
+        assertEquals(40, text.minWidth());
+        text.content = "abcd,efgh";
+        text.wordBreak = WordBreak.BREAK_ALL;
+        assertEquals(asList("abc", "d,ef", "gh"), text.wrap(40).lines());
+        assertEquals(20, text.minWidth());
+    }
+
+    private static Glyphs fixedWidth(String content, int width) {
+        return new Glyphs(content) {
+            @Override public double width(String text) { return text.length() * width; }
+        };
     }
 
     @ParameterizedTest
@@ -130,6 +161,8 @@ class TextBreaksTest {
         String raw = "a   b";
         Glyphs pre = new Glyphs(raw, WhiteSpace.PRE_WRAP);
         assertEquals(1, pre.minimum(raw, 0));
+        assertEquals(1, new Glyphs("a   b   ", WhiteSpace.PRE_WRAP).minWidth());
+        assertEquals(0, new Glyphs("   ", WhiteSpace.PRE_WRAP).minWidth());
         assertEquals(asList("a   ", "b"), pre.wrap(2).lines());
         assertEquals(4, pre.wrap(2).width());
         Glyphs spaces = new Glyphs(raw, WhiteSpace.BREAK_SPACES);
@@ -170,6 +203,24 @@ class TextBreaksTest {
         };
         text.wordBreak = WordBreak.BREAK_ALL;
         assertEquals(asList("fi", "x"), text.wrap(1).lines());
+    }
+
+    @Test
+    void zeroWidthAndNaturalAndMinimumMeasurementsRemainIndependent() {
+        Glyphs text = new Glyphs("abcde");
+        text.overflowWrap = OverflowWrap.ANYWHERE;
+        WrappedText natural = text.wrap(0), constrained = text.wrapAtWidth(0), minimum = text.minContentWrap();
+        assertEquals(asList("abcde"), natural.lines());
+        assertEquals(asList("a", "b", "c", "d", "e"), constrained.lines());
+        assertNotSame(minimum, constrained);
+        assertNotSame(natural, constrained);
+        assertSame(natural, text.wrap(0));
+        assertSame(constrained, text.wrapAtWidth(0));
+        assertSame(minimum, text.minContentWrap());
+        assertEquals(asList("ab", "cd", "e"), text.wrapAtWidth(2).lines());
+        assertEquals(constrained.lines(), text.wrapAtWidth(0).lines());
+        text.invalidateMeasurements();
+        assertNotSame(constrained, text.wrapAtWidth(0));
     }
 
     @Test

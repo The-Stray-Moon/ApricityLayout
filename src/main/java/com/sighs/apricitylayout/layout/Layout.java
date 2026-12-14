@@ -46,8 +46,8 @@ public final class Layout {
         InlineContent text = element.inlineContent();
         if (horizontal && text != null && !InlineContent.blank(text.content)) {
             double width = Math.max(0, size.width() - box.getBorderHorizontal() - box.getPaddingHorizontal());
-            int preceding = last ? Math.max(0, text.wrap(width).lines().size() - 1) : 0;
-            return start + text.baseline() + preceding * text.lineHeight;
+            double preceding = last ? Math.max(0, text.measuredHeight(text.wrapAtWidth(width)) - text.lineHeight) : 0;
+            return start + text.baseline() + preceding;
         }
         for (LayoutNode child : element.children()) {
             FlowStyle childStyle = child.getComputedStyle();

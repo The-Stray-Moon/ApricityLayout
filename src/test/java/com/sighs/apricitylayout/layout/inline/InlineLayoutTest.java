@@ -124,6 +124,16 @@ class InlineLayoutTest {
     }
 
     @Test
+    void inlineFragmentsKeepLineStartsAcrossWhitespaceAndEmptyLines() {
+        LayoutTree<String> tree = new LayoutTree<>();
+        NodeId root = inlineRow(tree, false, 10, WhiteSpace.PRE_LINE, "aa aa\n\naa");
+        TextRunLayout run = tree.textRuns(root).get(0);
+        assertEquals(Arrays.asList("aa", "aa", "", "aa"), run.lines());
+        assertArrayEquals(new int[]{0, 3, 6, 7}, run.wrapped().starts());
+        assertArrayEquals(run.wrapped().starts(), run.withX(3).withY(5).wrapped().starts());
+    }
+
+    @Test
     void onlyTheFirstHardLineMustFitAfterAPreviousInline() {
         LayoutTree<String> tree = new LayoutTree<>();
         NodeId root = inlineRow(tree, false, 30, WhiteSpace.PRE_LINE, "a", "b\ncccc\n  ", "d");

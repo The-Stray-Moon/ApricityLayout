@@ -4,6 +4,7 @@ import com.sighs.apricitylayout.api.LayoutTree;
 import com.sighs.apricitylayout.api.NodeId;
 
 import com.sighs.apricitylayout.api.content.InlineContent;
+import com.sighs.apricitylayout.api.content.InlineContent.OverflowWrap;
 import com.sighs.apricitylayout.api.geometry.Edges;
 import com.sighs.apricitylayout.api.geometry.Insets;
 import com.sighs.apricitylayout.api.geometry.LayoutReport;
@@ -663,6 +664,70 @@ class RetainedLayoutTest {
         Monospace content = new Monospace("word");
         assertNull(content.direct(" \u3000\t"));
         assertNotNull(content.direct("\u00a0"));
+    }
+
+    @Test void finalTextWidthDrivesHeightAfterMaxWidthAndAbsoluteInsets() {
+        tree.setStyle(root, LayoutStyle.builder().position(PositionType.RELATIVE).build());
+        NodeId limited = child(root, LayoutStyle.builder().maxWidth(px(15)).padding(Edges.all(px(2))));
+        NodeId positioned = child(root, LayoutStyle.builder().position(PositionType.ABSOLUTE)
+                .inset(new Insets(auto(), px(45), auto(), px(40))));
+        for (NodeId node : Arrays.asList(limited, positioned)) {
+            tree.setInlineContentProvider(node, owner -> new Monospace("abc def"));
+        }
+        layout();
+        assertEquals(19, box(limited).width());
+        assertEquals(24, box(limited).height());
+        assertEquals(40, box(positioned).x());
+        assertEquals(24, tree.natural(limited).height());
+        assertEquals(24, tree.naturalAtContentWidth(limited, 100).height());
+        assertEquals(20, tree.natural(positioned).height());
+        for (NodeId node : Arrays.asList(limited, positioned)) {
+            assertEquals(15, tree.getLayout(node).contentBox().width());
+            assertEquals(Arrays.asList("abc", "def"), tree.getWrappedText(node).lines());
+            assertEquals(20, tree.getLayout(node).contentBox().height());
+            assertEquals(20, tree.measureText(node).height());
+            assertEquals(2, tree.getInlineLayout(node).lines().size());
+        }
+    }
+
+    @Test void autoHeightIncludesWrappedLinesOfAMaxWidthFlexItem() {
+        NodeId row = child(root, LayoutStyle.builder().display(Display.FLEX));
+        NodeId label = child(row, LayoutStyle.builder().maxWidth(px(15)).padding(Edges.all(px(2))));
+        tree.setInlineContentProvider(label, owner -> new Monospace("abc def"));
+        layout();
+        assertEquals(19, box(label).width());
+        assertEquals(24, box(row).height());
+        assertEquals(24, box(label).height());
+        assertEquals(2, tree.getInlineLayout(label).lines().size());
+    }
+
+    @Test void floatHeightUsesThePercentageWidthOfItsTextChild() {
+        NodeId owner = child(root, LayoutStyle.builder().floatType(FloatType.LEFT));
+        NodeId label = child(owner, LayoutStyle.builder().width(percent(50)));
+        tree.setInlineContentProvider(label, key -> new Monospace("p p"));
+        layout();
+        assertEquals(15, box(owner).width());
+        assertEquals(7.5, box(label).width());
+        assertEquals(20, box(owner).height());
+        assertEquals(20, box(label).height());
+        assertEquals(2, tree.getWrappedText(label).lines().size());
+    }
+
+    @Test void zeroWidthTextUsesEmergencyBreaksForHeightAndLineBoxes() {
+        for (OverflowWrap mode : OverflowWrap.values()) {
+            Monospace text = new Monospace("abcde");
+            text.overflowWrap = mode;
+            tree.setInlineContentProvider(root, owner -> text);
+            tree.compute(root, LayoutConstraints.width(0), viewport);
+            int lines = mode == OverflowWrap.NORMAL ? 1 : 5;
+            assertEquals(0, box(root).width());
+            assertEquals(lines * 10, box(root).height(), mode.name());
+            assertEquals(lines * 10, tree.measureText(root).height(), mode.name());
+            assertEquals(lines, tree.getWrappedText(root).lines().size(), mode.name());
+            assertEquals(lines, tree.getInlineLayout(root).lines().size(), mode.name());
+            assertEquals(mode == OverflowWrap.ANYWHERE ? 5 : 25, text.minWidth(), mode.name());
+            assertEquals(Collections.singletonList("abcde"), text.wrap(0).lines());
+        }
     }
 
     @Test void inlineTextWrapsAndReportsBaselines() {
