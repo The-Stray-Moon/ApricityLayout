@@ -6,6 +6,7 @@ import com.sighs.apricitylayout.api.geometry.Edges;
 import com.sighs.apricitylayout.api.geometry.Insets;
 
 
+import java.util.Objects;
 import java.util.function.Supplier;
 
 public final class LayoutStyle {
@@ -259,7 +260,7 @@ public final class LayoutStyle {
         private Direction direction = Direction.LTR;
         private WritingMode writingMode = WritingMode.HORIZONTAL_TB;
         private BoxSizing boxSizing = BoxSizing.CONTENT_BOX;
-        private GridTemplate template = null;
+        private GridTemplate template = GridTemplate.EMPTY;
         private Double aspectRatio = null;
         private Boolean automaticMinHeight;
         private boolean contentBasis = false;
@@ -393,7 +394,7 @@ public final class LayoutStyle {
         }
 
         public Builder template(GridTemplate value) {
-            template = value;
+            template = Objects.requireNonNull(value);
             return this;
         }
 

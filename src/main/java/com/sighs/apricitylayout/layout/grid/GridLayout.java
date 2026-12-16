@@ -182,9 +182,8 @@ public final class GridLayout {
         List<Integer> named = axis.names.get(line.name() + (end ? "-end" : "-start"));
         if (n == 1 && named != null && !named.isEmpty()) return named.get(0);
         named = axis.names.getOrDefault(line.name(), java.util.Collections.emptyList());
-        List<Integer> unique = named.stream().distinct().sorted().collect(java.util.stream.Collectors.toList());
-        if (n > 0) return n <= unique.size() ? unique.get(n - 1) : axis.explicit + n - unique.size();
-        return -n <= unique.size() ? unique.get(unique.size() + n) : n + unique.size();
+        if (n > 0) return n <= named.size() ? named.get(n - 1) : axis.explicit + n - named.size();
+        return -n <= named.size() ? named.get(named.size() + n) : n + named.size();
     }
 
     private static int namedSpan(GridAxis axis, int anchor, GridLine line, boolean backwards) {
@@ -209,7 +208,7 @@ public final class GridLayout {
 
     private static GridRange resolveUnclampedRange(GridAxis axis, GridLine startRaw, GridLine endRaw) {
         GridLine start = startRaw, end = endRaw;
-        if (start.span() && end.span()) end = new GridLine(false, 0, null, true);
+        if (start.span() && end.span()) end = AUTO_LINE;
         Integer a = resolveLine(axis, start, false), b = resolveLine(axis, end, true);
         if (a != null && b != null)
             return new GridRange(Math.min(a, b), Math.min(MAX_TRACKS, Math.max(1, Math.abs(b - a))));
@@ -251,7 +250,6 @@ public final class GridLayout {
     private static void applyTemplateAreas(FlowStyle style, GridAxis columns, GridAxis rows) {
         GridTemplate template = style.template;
         Map<String, int[]> areas = template.areas();
-        if (areas == null) return;
         if (template.areaRows() > 0) {
             while (!columns.subgrid() && columns.tracks.size() < Math.min(MAX_TRACKS, template.areaColumns())) {
                 columns.tracks.add(AUTO_TRACK);
@@ -866,22 +864,10 @@ public final class GridLayout {
     }
 
     private static GridAxis subgridAxis(LayoutNode element, GridAxis parent, int start, int span, boolean horizontal) {
-        GridAxis axis = new GridAxis();
-        axis.parentAxis = parent;
-        axis.parentStart = start;
-        axis.explicit = span;
+        FlowStyle style = element.getComputedStyle();
+        GridAxis axis = GridAxis.subgrid(style.template.axis(horizontal), parent, start, span);
         axis.edgeStart = edge(element, horizontal, false);
         axis.edgeEnd = edge(element, horizontal, true);
-        for (int i = 0; i < span; i++) axis.tracks.add(AUTO_TRACK);
-        axis.collapsed = new boolean[span];
-        parent.names.forEach((name, lines) -> {
-            for (int line : lines) {
-                int local = line + parent.origin - start;
-                if (local >= 0 && local <= span) axis.name(name, local);
-            }
-        });
-        FlowStyle style = element.getComputedStyle();
-        style.template.subgridNames(horizontal, span, axis);
         refreshSubgridAxis(axis, horizontal ? style.columnGap : style.rowGap);
         return axis;
     }
@@ -951,8 +937,8 @@ public final class GridLayout {
                         : box.getBorderVertical() + box.getPaddingVertical() : 0));
             }
         }
-        return new GridAxis(style.template.axis(horizontal, available,
-                resolveGap(horizontal ? style.columnGap : style.rowGap, available), minimum));
+        return GridAxis.expand(style.template.axis(horizontal), available,
+                resolveGap(horizontal ? style.columnGap : style.rowGap, available), minimum);
     }
 
     private static void registerSubgrids(GridNode node, Map<LayoutNode, GridNode> nodes) {
@@ -1318,70 +1304,6 @@ public final class GridLayout {
 
         public String value() {
             return value;
-        }
-    }
-
-    private static final class GridAxis extends GridTemplate.GridAxis {
-        GridAxis() {}
-
-        GridAxis(GridTemplate.GridAxis template) {
-            tracks.addAll(template.tracks);
-            autoFit.or(template.autoFit);
-            template.names.forEach((name, lines) -> names.put(name, new ArrayList<>(lines)));
-            explicit = template.explicit;
-            fallbackSubgrid = template.fallbackSubgrid;
-        }
-
-        int origin;
-        double[] sizes, starts, ends;
-        boolean[] collapsed;
-        double extent;
-        double contentExtent = Double.NaN;
-        GridAxis parentAxis;
-        int parentStart;
-        double edgeStart, edgeEnd, gap;
-
-        boolean subgrid() {
-            return parentAxis != null;
-        }
-
-        double contentExtent() {
-            return Double.isNaN(contentExtent) ? extent : contentExtent;
-        }
-
-        List<GridTrack> implicit(List<GridTrack> raw) {
-            return fallbackSubgrid ? java.util.Arrays.asList(AUTO_TRACK) : raw;
-        }
-
-        void extend(int before, int after, List<GridTrack> implicit) {
-            if (subgrid()) return;
-            origin = Math.min(MAX_TRACKS - 1, Math.max(0, before));
-            int explicitSize = tracks.size();
-            ArrayList<GridTrack> all = new ArrayList<>();
-            for (int i = -origin; i < 0; i++) {
-                all.add(implicit.get(Math.floorMod(i, implicit.size())));
-            }
-            all.addAll(tracks);
-            int count = Math.min(MAX_TRACKS, Math.max(all.size(), origin + after));
-            while (all.size() < count) {
-                all.add(implicit.get(Math.floorMod(all.size() - origin - explicitSize, implicit.size())));
-            }
-            if (all.size() > MAX_TRACKS) all.subList(MAX_TRACKS, all.size()).clear();
-            tracks.clear();
-            tracks.addAll(all);
-            collapsed = new boolean[tracks.size()];
-        }
-
-        double areaStart(int line) {
-            return line < starts.length ? starts[Math.max(0, line)] : extent;
-        }
-
-        double areaEnd(int line) {
-            return line > 0 ? ends[Math.min(ends.length, line) - 1] : 0;
-        }
-
-        double span(int start, int span) {
-            return Math.max(0, areaEnd(start + span) - areaStart(start));
         }
     }
 

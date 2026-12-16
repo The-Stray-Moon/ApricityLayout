@@ -61,7 +61,7 @@ public final class FlowStyle {
         bottom = new Dimension(s.inset().bottom(), node);
         rowGap = new Dimension(grid ? s.grid().rowGap() : f.rowGap(), node);
         columnGap = new Dimension(grid ? s.grid().columnGap() : f.columnGap(), node);
-        template = s.template() == null ? new GridTemplate(s.grid()) : s.template();
+        template = s.template();
         gridAutoRows = template.implicit(false);
         gridAutoColumns = template.implicit(true);
         gridColumnStart = template.line(true, false);

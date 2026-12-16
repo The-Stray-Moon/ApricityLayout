@@ -4,13 +4,15 @@ package com.sighs.apricitylayout.layout.grid;
 import com.sighs.apricitylayout.api.style.Alignment;
 import com.sighs.apricitylayout.api.style.Display;
 import com.sighs.apricitylayout.api.style.GridStyle;
+import com.sighs.apricitylayout.api.style.GridTemplate;
 import com.sighs.apricitylayout.api.style.LayoutStyle;
 import com.sighs.apricitylayout.tree.LayoutNode;
 import com.sighs.apricitylayout.tree.TreeState;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collections;
-
+import static com.sighs.apricitylayout.api.style.GridTemplate.AxisTemplate.tracks;
+import static com.sighs.apricitylayout.api.style.GridTemplate.GridTrack.fixed;
+import static com.sighs.apricitylayout.api.style.Length.px;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GridKeywordCacheTest {
@@ -40,8 +42,8 @@ class GridKeywordCacheTest {
             assertSame(current, GridLayout.of(grid));
             cached = current;
         }
-        tree.setStyle(grid, style.grid(GridStyle.builder()
-                .columns(Collections.singletonList(GridStyle.TrackSize.px(30))).build()).build());
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(px(30)))).build();
+        tree.setStyle(grid, style.template(template).build());
         assertSame(cached, GridLayout.of(grid));
     }
 }

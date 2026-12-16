@@ -23,18 +23,28 @@ import com.sighs.apricitylayout.api.style.FloatType;
 import com.sighs.apricitylayout.api.style.Overflow;
 import com.sighs.apricitylayout.api.style.GridStyle;
 import com.sighs.apricitylayout.api.style.GridTemplate;
+import com.sighs.apricitylayout.api.style.GridTemplate.AxisTemplate;
+import com.sighs.apricitylayout.api.style.GridTemplate.GridLine;
+import com.sighs.apricitylayout.api.style.GridTemplate.GridTrack;
+import com.sighs.apricitylayout.api.style.GridTemplate.TrackBreadth;
+import com.sighs.apricitylayout.api.style.GridTemplate.TrackSizingKind;
 import com.sighs.apricitylayout.api.style.LayoutStyle;
 import com.sighs.apricitylayout.api.style.PositionType;
 import com.sighs.apricitylayout.api.style.TableStyle;
 import com.sighs.apricitylayout.api.style.WritingMode;
 
 import com.sighs.apricitylayout.api.content.InlineContent.WhiteSpace;
-import com.sighs.apricitylayout.api.style.GridStyle.TrackSize;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static com.sighs.apricitylayout.api.style.GridTemplate.AxisTemplate.tracks;
+import static com.sighs.apricitylayout.api.style.GridTemplate.GridTrack.fr;
 import static com.sighs.apricitylayout.api.style.Length.*;
 
 class RetainedLayoutTest {
@@ -230,20 +240,21 @@ class RetainedLayoutTest {
         assertTrue(layout().cacheHit());
     }
 
+    private static GridTrack fixedTrack(int pixels) {
+        return GridTrack.fixed(px(pixels));
+    }
+
+    private static GridTemplate spanColumns(int count) {
+        return GridTemplate.builder().columnLines(GridTemplate.AUTO_LINE,
+                new GridLine(true, count, null, false)).build();
+    }
+
     private LayoutStyle.Builder twoRowGrid() {
-        GridStyle tracks = GridStyle.builder().columns(Collections.singletonList(TrackSize.px(50))).build();
-        GridTemplate template = new GridTemplate(tracks) {
-            @Override public GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
-                if (horizontal) return super.axis(true, available, gap, minimum);
-                GridAxis rows = new GridAxis();
-                TrackBreadth min = new TrackBreadth(TrackSizingKind.LENGTH, px(10), 0);
-                rows.tracks.add(new GridTrack(min, new TrackBreadth(TrackSizingKind.MAX, null, 0), null));
-                rows.tracks.add(new GridTrack(min, new TrackBreadth(TrackSizingKind.FR, null, 1), null));
-                rows.explicit = 2;
-                return rows;
-            }
-        };
-        return LayoutStyle.builder().display(Display.GRID).grid(tracks).template(template);
+        TrackBreadth min = new TrackBreadth(TrackSizingKind.LENGTH, px(10), 0);
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixedTrack(50)))
+                .rows(tracks(new GridTrack(min, new TrackBreadth(TrackSizingKind.MAX, null, 0), null),
+                        new GridTrack(min, new TrackBreadth(TrackSizingKind.FR, null, 1), null))).build();
+        return LayoutStyle.builder().display(Display.GRID).template(template);
     }
 
     @Test void absoluteOnlyLastBlockLetsThePreviousMarginEscape() {
@@ -292,18 +303,9 @@ class RetainedLayoutTest {
     }
 
     @Test void stretchedImageTransfersAFixedRowMaximumToAnAutoColumn() {
-        GridTemplate template = new GridTemplate(GridStyle.defaults()) {
-            @Override public GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
-                GridAxis axis = super.axis(horizontal, available, gap, minimum);
-                if (!horizontal) {
-                    TrackBreadth auto = new TrackBreadth(TrackSizingKind.AUTO, null, 0);
-                    TrackBreadth zero = new TrackBreadth(TrackSizingKind.LENGTH, px(0), 0);
-                    axis.tracks.add(new GridTrack(auto, zero, null));
-                    axis.explicit = 1;
-                }
-                return axis;
-            }
-        };
+        TrackBreadth zero = new TrackBreadth(TrackSizingKind.LENGTH, px(0), 0);
+        GridTemplate template = GridTemplate.builder()
+                .rows(tracks(new GridTrack(GridTemplate.AUTO, zero, null))).build();
         NodeId grid = child(root, LayoutStyle.builder().display(Display.INLINE_GRID).template(template));
         NodeId image = child(grid, LayoutStyle.builder().aspectRatio(2d).padding(Edges.all(px(2)))
                 .alignSelf(Alignment.STRETCH).justifySelf(Alignment.STRETCH));
@@ -315,8 +317,8 @@ class RetainedLayoutTest {
     }
 
     @Test void gridAutoRowsWrapTextAtTheItemWidthInsideAWiderColumn() {
-        GridStyle columns = GridStyle.builder().columns(Collections.singletonList(TrackSize.px(80))).build();
-        NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).grid(columns));
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixedTrack(80))).build();
+        NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).template(template));
         NodeId label = child(grid, LayoutStyle.builder().width(px(20)));
         tree.setInlineContentProvider(label, key -> new Monospace("abc de"));
         layout();
@@ -330,25 +332,12 @@ class RetainedLayoutTest {
     }
 
     @Test void spanningTextDoesNotEnlargeAMaxContentTrackAcrossAFlexibleTrack() {
-        GridStyle style = GridStyle.builder().columns(Arrays.asList(TrackSize.auto(), TrackSize.fr(1))).build();
-        GridTemplate template = new GridTemplate(style) {
-            @Override public GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
-                GridAxis axis = super.axis(horizontal, available, gap, minimum);
-                if (horizontal) {
-                    TrackBreadth max = new TrackBreadth(TrackSizingKind.MAX, null, 0);
-                    axis.tracks.set(0, new GridTrack(max, max, null));
-                }
-                return axis;
-            }
-        };
-        GridTemplate span = new GridTemplate(GridStyle.defaults()) {
-            @Override public GridLine line(boolean horizontal, boolean end) {
-                return horizontal && end ? new GridLine(true, 2, null, false) : super.line(horizontal, end);
-            }
-        };
-        NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).grid(style).template(template).width(px(40)));
+        TrackBreadth max = new TrackBreadth(TrackSizingKind.MAX, null, 0);
+        GridTemplate template = GridTemplate.builder()
+                .columns(tracks(new GridTrack(max, max, null), fr(1))).build();
+        NodeId grid = child(root, LayoutStyle.builder().display(Display.GRID).template(template).width(px(40)));
         child(grid, fixed(10, 10));
-        NodeId text = child(grid, LayoutStyle.builder().template(span));
+        NodeId text = child(grid, LayoutStyle.builder().template(spanColumns(2)));
         tree.setInlineContentProvider(text, key -> new Monospace("abcde fghij"));
         layout();
         assertEquals(Arrays.asList(10d, 30d), tree.getGridLayout(grid).columnSizes());
@@ -370,16 +359,9 @@ class RetainedLayoutTest {
     }
 
     @Test void gridFixedMaximumCapsAutomaticMinimumWithoutClippingIntrinsicImage() {
-        GridTemplate capped = new GridTemplate(GridStyle.defaults()) {
-            @Override public GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
-                GridAxis axis = new GridAxis();
-                TrackBreadth auto = new TrackBreadth(TrackSizingKind.AUTO, null, 0);
-                TrackBreadth zero = new TrackBreadth(TrackSizingKind.LENGTH, px(0), 0);
-                axis.tracks.add(new GridTrack(auto, zero, null));
-                axis.explicit = 1;
-                return axis;
-            }
-        };
+        TrackBreadth zero = new TrackBreadth(TrackSizingKind.LENGTH, px(0), 0);
+        AxisTemplate axis = tracks(new GridTrack(GridTemplate.AUTO, zero, null));
+        GridTemplate capped = GridTemplate.builder().columns(axis).rows(axis).build();
         NodeId grid = child(root, LayoutStyle.builder().display(Display.INLINE_GRID).template(capped)
                 .alignItems(Alignment.NORMAL).justifyItems(Alignment.NORMAL));
         NodeId image = child(grid, LayoutStyle.builder().aspectRatio(1d).padding(Edges.all(px(2))));
@@ -409,8 +391,9 @@ class RetainedLayoutTest {
     }
 
     @Test void percentageHeightTransfersToAnAutoGridColumnAfterRowsResolve() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.auto(), TrackSize.auto())).build();
-        NodeId grid = child(root, fixed(50, 40).display(Display.GRID).grid(tracks)
+        GridTemplate template = GridTemplate.builder()
+                .columns(tracks(GridTemplate.AUTO_TRACK, GridTemplate.AUTO_TRACK)).build();
+        NodeId grid = child(root, fixed(50, 40).display(Display.GRID).template(template)
                 .justifyItems(Alignment.NORMAL).alignItems(Alignment.NORMAL));
         NodeId image = child(grid, LayoutStyle.builder().aspectRatio(1d).height(percent(100)));
         tree.setMeasureCallback(image, (key, input) -> MeasureResult.of(10, 10));
@@ -546,9 +529,10 @@ class RetainedLayoutTest {
     }
 
     @Test void gridReturnsFixedAndFractionalTracks() {
-        GridStyle grid = GridStyle.builder().columns(Arrays.asList(TrackSize.px(20), TrackSize.fr(1)))
-                .columnGap(px(5)).rows(Collections.singletonList(TrackSize.px(15))).build();
-        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).grid(grid).build());
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixedTrack(20), fr(1)))
+                .rows(tracks(fixedTrack(15))).build();
+        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).template(template)
+                .grid(GridStyle.builder().columnGap(px(5)).build()).build());
         child(root, LayoutStyle.builder());
         NodeId b = child(root, LayoutStyle.builder());
         layout();
@@ -580,15 +564,11 @@ class RetainedLayoutTest {
     }
 
     @Test void gridSpanIncludesTheGapAndReservesBothColumns() {
-        GridStyle columns = GridStyle.builder().columns(Arrays.asList(TrackSize.px(20), TrackSize.px(30), TrackSize.fr(1)))
-                .columnGap(px(5)).build();
-        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).grid(columns).build());
-        GridTemplate span = new GridTemplate(GridStyle.defaults()) {
-            @Override public GridTemplate.GridLine line(boolean horizontal, boolean end) {
-                return horizontal && end ? new GridTemplate.GridLine(true, 2, null, false) : super.line(horizontal, end);
-            }
-        };
-        NodeId first = child(root, LayoutStyle.builder().template(span));
+        GridTemplate template = GridTemplate.builder()
+                .columns(tracks(fixedTrack(20), fixedTrack(30), fr(1))).build();
+        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).template(template)
+                .grid(GridStyle.builder().columnGap(px(5)).build()).build());
+        NodeId first = child(root, LayoutStyle.builder().template(spanColumns(2)));
         NodeId second = child(root, LayoutStyle.builder());
         layout();
         assertEquals(55, box(first).width());
@@ -597,9 +577,9 @@ class RetainedLayoutTest {
     }
 
     @Test void denseColumnFlowAndSelfAlignmentUseTypedStyleValues() {
-        GridStyle grid = GridStyle.builder().columns(Arrays.asList(TrackSize.px(50), TrackSize.px(50)))
-                .rows(Arrays.asList(TrackSize.px(20), TrackSize.px(20))).build();
-        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).grid(grid)
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixedTrack(50), fixedTrack(50)))
+                .rows(tracks(fixedTrack(20), fixedTrack(20))).build();
+        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).template(template)
                 .gridAutoFlow(GridStyle.AutoFlow.COLUMN_DENSE).build());
         child(root, fixed(20, 10));
         NodeId second = child(root, fixed(20, 10).justifySelf(Alignment.SAFE_END).alignSelf(Alignment.CENTER));
@@ -609,25 +589,72 @@ class RetainedLayoutTest {
     }
 
     @Test void repeatedColumnsRecomputeWhenTheRootIsResized() {
-        GridStyle unit = GridStyle.builder().columns(Collections.singletonList(TrackSize.px(40))).build();
-        GridTemplate repeated = new GridTemplate(unit) {
-            @Override public GridTemplate.GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
-                GridTemplate.GridAxis pattern = super.axis(horizontal, available, gap, minimum);
-                if (!horizontal) return pattern;
-                GridTemplate.GridAxis result = new GridTemplate.GridAxis();
-                int count = repeatCount(result, pattern, available, gap, minimum);
-                for (int i = 0; i < count; i++) result.tracks.addAll(pattern.tracks);
-                result.explicit = result.tracks.size();
-                return result;
-            }
-        };
-        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).template(repeated)
-                .grid(GridStyle.builder().columnGap(px(10)).build()).build());
+        setRepeatedGridColumns(false);
         child(root, fixed(10, 10));
         layout();
         assertEquals(Arrays.asList(40d, 40d), tree.getGridLayout(root).columnSizes());
         tree.compute(root, LayoutConstraints.exact(200, 60), viewport);
         assertEquals(Arrays.asList(40d, 40d, 40d, 40d), tree.getGridLayout(root).columnSizes());
+    }
+
+    private void setRepeatedGridColumns(boolean autoFit) {
+        AxisTemplate unit = AxisTemplate.builder()
+                .lineNames(Collections.singletonList("cell"))
+                .track(fixedTrack(40)).build();
+        AxisTemplate columns = AxisTemplate.builder().autoRepeat(autoFit, unit).build();
+        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID)
+                .template(GridTemplate.builder().columns(columns).build())
+                .grid(GridStyle.builder().columnGap(px(10)).build()).build());
+    }
+
+    @Test void autoFillKeepsEmptyColumnsAndRepositionsTheLastNamedCellOnResize() {
+        setRepeatedGridColumns(false);
+        GridTemplate placement = GridTemplate.builder()
+                .columnLines(new GridLine(false, -1, "cell", false), GridTemplate.AUTO_LINE).build();
+        NodeId item = child(root, fixed(10, 10).template(placement));
+        layout();
+        assertEquals(Arrays.asList(40d, 40d), tree.getGridLayout(root).columnSizes());
+        assertEquals(50, box(item).x());
+        tree.compute(root, LayoutConstraints.exact(200, 60), viewport);
+        assertEquals(Arrays.asList(40d, 40d, 40d, 40d), tree.getGridLayout(root).columnSizes());
+        assertEquals(150, box(item).x());
+        layout();
+        assertEquals(50, box(item).x());
+    }
+
+    @Test void autoFitRecomputesCollapsedColumnsWhenChildrenChange() {
+        setRepeatedGridColumns(true);
+        child(root, fixed(10, 10));
+        layout();
+        assertEquals(Arrays.asList(40d, 0d), tree.getGridLayout(root).columnSizes());
+        NodeId second = child(root, fixed(10, 10));
+        layout();
+        assertEquals(Arrays.asList(40d, 40d), tree.getGridLayout(root).columnSizes());
+        assertEquals(50, box(second).x());
+        tree.removeNode(second);
+        layout();
+        assertEquals(Arrays.asList(40d, 0d), tree.getGridLayout(root).columnSizes());
+    }
+
+    @Test void gridTemplateDefensivelyCopiesParsedAreasAndImplicitTracks() {
+        int[] cells = {0, 1, 1, 2};
+        Map<String, int[]> areas = new LinkedHashMap<>();
+        List<GridTrack> implicit = new ArrayList<>(Arrays.asList(fixedTrack(15), fixedTrack(25)));
+        areas.put("panel", cells);
+        GridTemplate template = GridTemplate.builder()
+                .areas(areas, 1, 2)
+                .autoColumns(implicit)
+                .build();
+        cells[0] = 9;
+        areas.clear();
+        implicit.clear();
+        assertEquals(0, template.areas().get("panel")[0]);
+        template.areas().get("panel")[0] = 7;
+        assertEquals(0, template.areas().get("panel")[0]);
+        assertEquals(1, template.areaRows());
+        assertEquals(2, template.areaColumns());
+        assertEquals(2, template.implicit(true).size());
+        assertThrows(UnsupportedOperationException.class, () -> template.implicit(true).clear());
     }
 
     @Test void verticalInlineBoxesShareTheOwnersCentralBaseline() {

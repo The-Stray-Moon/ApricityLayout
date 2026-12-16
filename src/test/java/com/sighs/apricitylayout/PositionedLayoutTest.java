@@ -9,11 +9,11 @@ import com.sighs.apricitylayout.api.geometry.Rect;
 import com.sighs.apricitylayout.api.host.LayoutConstraints;
 import com.sighs.apricitylayout.api.host.LayoutEnvironment;
 import com.sighs.apricitylayout.api.style.*;
-import com.sighs.apricitylayout.api.style.GridStyle.TrackSize;
+import com.sighs.apricitylayout.api.style.GridTemplate.GridLine;
 import org.junit.jupiter.api.Test;
 
-import java.util.Arrays;
-
+import static com.sighs.apricitylayout.api.style.GridTemplate.AxisTemplate.tracks;
+import static com.sighs.apricitylayout.api.style.GridTemplate.GridTrack.fixed;
 import static com.sighs.apricitylayout.api.style.Length.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,13 +42,13 @@ class PositionedLayoutTest {
                 new double[]{rect.x(), rect.y(), rect.width(), rect.height()}, 1e-7, rect.toString());
     }
 
+    private static GridLine line(int value) {
+        return value == 0 ? GridTemplate.AUTO_LINE : new GridLine(false, value, null, false);
+    }
+
     private static GridTemplate lines(int column, int columnEnd, int row, int rowEnd) {
-        return new GridTemplate(GridStyle.defaults()) {
-            @Override public GridLine line(boolean horizontal, boolean end) {
-                int value = horizontal ? (end ? columnEnd : column) : (end ? rowEnd : row);
-                return new GridLine(false, value, null, value == 0);
-            }
-        };
+        return GridTemplate.builder().columnLines(line(column), line(columnEnd))
+                .rowLines(line(row), line(rowEnd)).build();
     }
 
     private static LayoutStyle.Builder fill() {
@@ -93,9 +93,10 @@ class PositionedLayoutTest {
     }
 
     @Test void gridAutoEdgesReachPaddingAndLinesExcludeOuterGaps() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(100), TrackSize.px(100)))
-                .columnGap(px(50)).rows(Arrays.asList(TrackSize.px(50), TrackSize.px(50))).rowGap(px(25)).build();
-        NodeId grid = child(root, box(800, 200).display(Display.GRID).grid(tracks).position(PositionType.RELATIVE)
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(px(100)), fixed(px(100))))
+                .rows(tracks(fixed(px(50)), fixed(px(50)))).build();
+        GridStyle gaps = GridStyle.builder().columnGap(px(50)).rowGap(px(25)).build();
+        NodeId grid = child(root, box(800, 200).display(Display.GRID).template(template).grid(gaps).position(PositionType.RELATIVE)
                 .padding(Edges.all(px(15))).border(new Borders(Edges.all(px(5)))));
         NodeId whole = child(grid, fill());
         NodeId tail = child(grid, fill().template(lines(2, 0, 2, 9)));
@@ -109,9 +110,9 @@ class PositionedLayoutTest {
     }
 
     @Test void gridDescendantResolvesPaddingAndInsetsAgainstItsArea() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(50), TrackSize.px(20)))
-                .rows(Arrays.asList(TrackSize.px(50), TrackSize.px(20))).build();
-        NodeId grid = child(root, box(70, 70).display(Display.GRID).grid(tracks).position(PositionType.RELATIVE));
+        GridTemplate.AxisTemplate axis = tracks(fixed(px(50)), fixed(px(20)));
+        GridTemplate template = GridTemplate.builder().columns(axis).rows(axis).build();
+        NodeId grid = child(root, box(70, 70).display(Display.GRID).template(template).position(PositionType.RELATIVE));
         NodeId wrapper = child(grid, LayoutStyle.builder().template(lines(2, 3, 2, 3)));
         NodeId badge = child(wrapper, LayoutStyle.builder().position(PositionType.ABSOLUTE)
                 .template(lines(1, 1, 1, 1)).padding(Edges.all(percent(100)))
@@ -133,13 +134,13 @@ class PositionedLayoutTest {
     @Test void rtlGridMirrorsLinesAndRecomputesAfterTrackChange() {
         LayoutStyle.Builder gridStyle = box(300, 100).display(Display.GRID).direction(Direction.RTL)
                 .padding(new Edges(px(0), px(30), px(0), px(10))).position(PositionType.RELATIVE);
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(100), TrackSize.px(50))).build();
-        NodeId grid = child(root, gridStyle.grid(tracks));
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(px(100)), fixed(px(50)))).build();
+        NodeId grid = child(root, gridStyle.template(template));
         NodeId badge = child(grid, fill().width(percent(50)).template(lines(2, -1, 0, 0)));
         layout();
         check(badge, 185, 0, 25, 100);
-        GridStyle updated = GridStyle.builder().columns(Arrays.asList(TrackSize.px(40), TrackSize.px(80))).build();
-        tree.setStyle(grid, gridStyle.grid(updated).build());
+        GridTemplate updated = GridTemplate.builder().columns(tracks(fixed(px(40)), fixed(px(80)))).build();
+        tree.setStyle(grid, gridStyle.template(updated).build());
         layout();
         check(badge, 230, 0, 40, 100);
         tree.markSubtreeDirty(root);
@@ -148,9 +149,9 @@ class PositionedLayoutTest {
     }
 
     @Test void verticalGridMapsColumnsToYAndRowsToX() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(20), TrackSize.px(40)))
-                .rows(Arrays.asList(TrackSize.px(10), TrackSize.px(30))).build();
-        NodeId grid = child(root, box(100, 80).display(Display.GRID).grid(tracks)
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(px(20)), fixed(px(40))))
+                .rows(tracks(fixed(px(10)), fixed(px(30)))).build();
+        NodeId grid = child(root, box(100, 80).display(Display.GRID).template(template)
                 .writingMode(WritingMode.VERTICAL_RL).position(PositionType.RELATIVE));
         NodeId child = child(grid, box(10, 10).position(PositionType.ABSOLUTE).template(lines(2, 3, 2, 3))
                 .alignSelf(Alignment.CENTER).justifySelf(Alignment.LAST_BASELINE));
@@ -183,15 +184,15 @@ class PositionedLayoutTest {
     }
 
     @Test void stickyItemUsesItsScrollingGridsContentBounds() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(100), TrackSize.px(100)))
-                .rows(Arrays.asList(TrackSize.px(100), TrackSize.px(100))).build();
-        NodeId grid = child(root, box(200, 200).display(Display.GRID).grid(tracks)
+        GridTemplate.AxisTemplate axis = tracks(fixed(px(100)), fixed(px(100)));
+        GridTemplate template = GridTemplate.builder().columns(axis).rows(axis).build();
+        NodeId grid = child(root, box(200, 200).display(Display.GRID).template(template)
                 .overflowX(Overflow.AUTO).overflowY(Overflow.AUTO));
         NodeId sticky = child(grid, box(20, 20).position(PositionType.STICKY)
                 .inset(new Insets(px(90), auto(), auto(), px(90))));
         layout();
         check(sticky, 90, 90, 20, 20);
-        tree.setStyle(grid, box(200, 200).display(Display.GRID).grid(tracks).build());
+        tree.setStyle(grid, box(200, 200).display(Display.GRID).template(template).build());
         layout();
         check(sticky, 80, 80, 20, 20);
     }
@@ -238,9 +239,9 @@ class PositionedLayoutTest {
     }
 
     @Test void rtlGridAndPositionedChildShareTheSameOverflowingArea() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(90), TrackSize.px(110))).build();
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(px(90)), fixed(px(110)))).build();
         NodeId grid = child(root, box(150, 100).display(Display.GRID).position(PositionType.RELATIVE)
-                .grid(tracks).direction(Direction.RTL));
+                .template(template).direction(Direction.RTL));
         NodeId item = child(grid, LayoutStyle.builder().template(lines(1, 3, 1, 2)).height(px(50)));
         NodeId badge = child(grid, fill().template(lines(1, 3, 1, 2)));
         layout();
@@ -295,8 +296,8 @@ class PositionedLayoutTest {
     }
 
     @Test void staticWrapperDoesNotHideSiblingDrivenTrackChanges() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.px(40), TrackSize.auto())).build();
-        NodeId grid = child(root, box(300, 100).display(Display.GRID).grid(tracks).position(PositionType.RELATIVE));
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(px(40)), GridTemplate.AUTO_TRACK)).build();
+        NodeId grid = child(root, box(300, 100).display(Display.GRID).template(template).position(PositionType.RELATIVE));
         NodeId wrapper = child(grid, box(40, 20));
         NodeId sibling = child(grid, box(50, 20));
         NodeId badge = child(wrapper, fill().template(lines(2, 3, 0, 0)).inset(Insets.zero()));
@@ -333,9 +334,9 @@ class PositionedLayoutTest {
     }
 
     @Test void verticalGridPercentageTracksUseLogicalDimensions() {
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.percent(50)))
-                .rows(Arrays.asList(TrackSize.percent(25))).build();
-        NodeId grid = child(root, box(200, 80).display(Display.GRID).grid(tracks)
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(percent(50))))
+                .rows(tracks(fixed(percent(25)))).build();
+        NodeId grid = child(root, box(200, 80).display(Display.GRID).template(template)
                 .writingMode(WritingMode.VERTICAL_RL).position(PositionType.RELATIVE));
         NodeId badge = child(grid, fill().template(lines(1, 2, 1, 2)));
         layout();
@@ -344,9 +345,9 @@ class PositionedLayoutTest {
 
     @Test void percentageTracksUseAssignedGridSizeAfterFlexShrink() {
         NodeId flex = child(root, box(120, 80).display(Display.FLEX));
-        GridStyle tracks = GridStyle.builder().columns(Arrays.asList(TrackSize.percent(50))).build();
+        GridTemplate template = GridTemplate.builder().columns(tracks(fixed(percent(50)))).build();
         NodeId grid = child(flex, box(200, 80).minWidth(px(0)).display(Display.GRID)
-                .grid(tracks).position(PositionType.RELATIVE));
+                .template(template).position(PositionType.RELATIVE));
         NodeId badge = child(grid, fill().template(lines(1, 2, 0, 0)));
         layout();
         check(grid, 0, 0, 120, 80);

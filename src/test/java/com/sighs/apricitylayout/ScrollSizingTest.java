@@ -15,7 +15,7 @@ import com.sighs.apricitylayout.api.style.Alignment;
 import com.sighs.apricitylayout.api.style.Direction;
 import com.sighs.apricitylayout.api.style.Display;
 import com.sighs.apricitylayout.api.style.FlexStyle;
-import com.sighs.apricitylayout.api.style.GridStyle;
+import com.sighs.apricitylayout.api.style.GridTemplate;
 import com.sighs.apricitylayout.api.style.LayoutStyle;
 import com.sighs.apricitylayout.api.style.Overflow;
 import com.sighs.apricitylayout.api.style.PositionType;
@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
+import static com.sighs.apricitylayout.api.style.GridTemplate.AxisTemplate.tracks;
+import static com.sighs.apricitylayout.api.style.GridTemplate.GridTrack.fr;
 import static com.sighs.apricitylayout.api.style.Length.percent;
 import static com.sighs.apricitylayout.api.style.Length.px;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -82,8 +84,8 @@ class ScrollSizingTest {
     }
 
     @Test void gridTracksAndFlexItemsStartInsideTheReservedLeadingEdge() {
-        GridStyle grid = GridStyle.builder().columns(Arrays.asList(GridStyle.TrackSize.fr(1), GridStyle.TrackSize.fr(1))).build();
-        NodeId container = child(root, stable().display(Display.GRID).grid(grid));
+        GridTemplate template = GridTemplate.builder().columns(tracks(fr(1), fr(1))).build();
+        NodeId container = child(root, stable().display(Display.GRID).template(template));
         NodeId left = child(container, LayoutStyle.builder().height(px(8)));
         NodeId right = child(container, LayoutStyle.builder().height(px(8)));
         NodeId row = child(root, stable().display(Display.FLEX));
@@ -96,9 +98,27 @@ class ScrollSizingTest {
         assertEquals(84, border(fill).width());
     }
 
+    @Test void autoFillRecountsColumnsWhenTheScrollbarAppearsAndDisappears() {
+        GridTemplate.AxisTemplate unit = tracks(GridTemplate.GridTrack.fixed(px(48)));
+        GridTemplate template = GridTemplate.builder()
+                .columns(GridTemplate.AxisTemplate.builder().autoRepeat(false, unit).build()).build();
+        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).template(template)
+                .overflowY(Overflow.AUTO).scrollbar(new ScrollbarStyle(ScrollbarGutter.AUTO, 6, 8)).build());
+        child(root, LayoutStyle.builder().height(px(10)));
+        layout();
+        assertEquals(Arrays.asList(48d, 48d), tree.getGridLayout(root).columnSizes());
+        NodeId tall = child(root, LayoutStyle.builder().height(px(80)));
+        layout();
+        assertEquals(92, tree.getLayout(root).contentBox().width());
+        assertEquals(Arrays.asList(48d), tree.getGridLayout(root).columnSizes());
+        tree.removeChild(root, tall);
+        layout();
+        assertEquals(Arrays.asList(48d, 48d), tree.getGridLayout(root).columnSizes());
+    }
+
     @Test void addingAndRemovingOverflowReflowsGridTracksAndTextInTheSamePass() {
-        GridStyle grid = GridStyle.builder().columns(Arrays.asList(GridStyle.TrackSize.fr(1))).build();
-        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).grid(grid).alignContent(Alignment.START)
+        GridTemplate template = GridTemplate.builder().columns(tracks(fr(1))).build();
+        tree.setStyle(root, LayoutStyle.builder().display(Display.GRID).template(template).alignContent(Alignment.START)
                 .overflowY(Overflow.AUTO).scrollbar(new ScrollbarStyle(ScrollbarGutter.AUTO, 6, 8)).build());
         NodeId text = child(root, LayoutStyle.builder());
         tree.setInlineContentProvider(text, value -> new Text("0123456789"));

@@ -1,19 +1,12 @@
 package com.sighs.apricitylayout.api.style;
 
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
+/** Grid container spacing and alignment. Tracks and placement are defined by {@link GridTemplate}. */
 public final class GridStyle {
-    private final List<TrackSize> columns, rows;
     private final Length columnGap, rowGap;
     private final Alignment justifyContent;
     private final Alignment alignContent;
 
     private GridStyle(Builder b) {
-        columns = Collections.unmodifiableList(new ArrayList<TrackSize>(b.columns));
-        rows = Collections.unmodifiableList(new ArrayList<TrackSize>(b.rows));
         columnGap = b.columnGap;
         rowGap = b.rowGap;
         justifyContent = b.justifyContent;
@@ -26,14 +19,6 @@ public final class GridStyle {
 
     public static Builder builder() {
         return new Builder();
-    }
-
-    public List<TrackSize> columns() {
-        return columns;
-    }
-
-    public List<TrackSize> rows() {
-        return rows;
     }
 
     public Length columnGap() {
@@ -53,23 +38,9 @@ public final class GridStyle {
     }
 
     public static final class Builder {
-        private final List<TrackSize> columns = new ArrayList<TrackSize>();
-        private final List<TrackSize> rows = new ArrayList<TrackSize>();
         private Length columnGap = Length.px(0), rowGap = Length.px(0);
         private Alignment justifyContent = Alignment.START;
         private Alignment alignContent = Alignment.STRETCH;
-
-        public Builder columns(List<TrackSize> v) {
-            columns.clear();
-            columns.addAll(v);
-            return this;
-        }
-
-        public Builder rows(List<TrackSize> v) {
-            rows.clear();
-            rows.addAll(v);
-            return this;
-        }
 
         public Builder columnGap(Length v) {
             columnGap = v;
@@ -98,41 +69,5 @@ public final class GridStyle {
 
     public enum AutoFlow {
         ROW, COLUMN, ROW_DENSE, COLUMN_DENSE
-    }
-
-    public static final class TrackSize {
-        private final Kind kind;
-        private final double value;
-
-        private TrackSize(Kind kind, double value) {
-            this.kind = kind;
-            this.value = value;
-        }
-
-        public static TrackSize auto() {
-            return new TrackSize(Kind.AUTO, 0);
-        }
-
-        public static TrackSize px(double value) {
-            return new TrackSize(Kind.PX, value);
-        }
-
-        public static TrackSize percent(double value) {
-            return new TrackSize(Kind.PERCENT, value);
-        }
-
-        public static TrackSize fr(double value) {
-            return new TrackSize(Kind.FR, value);
-        }
-
-        public Kind kind() {
-            return kind;
-        }
-
-        public double value() {
-            return value;
-        }
-
-        public enum Kind {AUTO, PX, PERCENT, FR}
     }
 }

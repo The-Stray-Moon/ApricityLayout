@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 final class Styles {
     private static final Pattern LENGTH = Pattern.compile("(-?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?)(px|%)");
     private static final Pattern TRACK = Pattern.compile("minmax\\([^()]+\\)|[^\\s()]+");
+    private static final Pattern REPEAT = Pattern.compile("repeat\\((\\d+),\\s*(.+)\\)");
     private final Map<String, String> values;
 
     Styles(Fixture.Node node) {
@@ -122,41 +123,24 @@ final class Styles {
                 .justifySelf(keyword(Alignment.class, take("justify-self", "auto")));
         GridStyle grid = GridStyle.builder().rowGap(rowGap).columnGap(columnGap).build();
         b.grid(grid).gridAutoFlow(keyword(GridStyle.AutoFlow.class, take("grid-auto-flow", "row")));
-        if (!values.isEmpty()) b.template(template(grid));
+        if (!values.isEmpty()) b.template(template());
         if (!values.isEmpty()) throw new Fixture.Unsupported("unmapped properties " + values.keySet());
         return b.build();
     }
 
-    private GridTemplate template(GridStyle grid) {
-        List<GridTrack> columns = tracks(take("grid-template-columns", ""));
-        List<GridTrack> rows = tracks(take("grid-template-rows", ""));
-        List<GridTrack> autoColumns = tracks(take("grid-auto-columns", "auto"));
-        List<GridTrack> autoRows = tracks(take("grid-auto-rows", "auto"));
-        GridLine colStart = line(take("grid-column-start", "auto"));
-        GridLine colEnd = line(take("grid-column-end", "auto"));
-        GridLine rowStart = line(take("grid-row-start", "auto"));
-        GridLine rowEnd = line(take("grid-row-end", "auto"));
-        return new GridTemplate(grid) {
-            @Override public GridAxis axis(boolean horizontal, double available, double gap, boolean minimum) {
-                GridAxis axis = new GridAxis();
-                axis.tracks.addAll(horizontal ? columns : rows);
-                axis.explicit = axis.tracks.size();
-                return axis;
-            }
-
-            @Override public List<GridTrack> implicit(boolean horizontal) {
-                return horizontal ? autoColumns : autoRows;
-            }
-
-            @Override public GridLine line(boolean horizontal, boolean end) {
-                if (horizontal) return end ? colEnd : colStart;
-                return end ? rowEnd : rowStart;
-            }
-        };
+    private GridTemplate template() {
+        return GridTemplate.builder()
+                .columns(axis(take("grid-template-columns", "")))
+                .rows(axis(take("grid-template-rows", "")))
+                .autoColumns(tracks(take("grid-auto-columns", "auto")))
+                .autoRows(tracks(take("grid-auto-rows", "auto")))
+                .columnLines(line(take("grid-column-start", "auto")), line(take("grid-column-end", "auto")))
+                .rowLines(line(take("grid-row-start", "auto")), line(take("grid-row-end", "auto")))
+                .build();
     }
 
     private static GridLine line(String s) {
-        if ("auto".equals(s)) return new GridLine(false, 0, null, true);
+        if ("auto".equals(s)) return GridTemplate.AUTO_LINE;
         if (!s.matches("(span )?-?\\d+")) throw new Fixture.Unsupported("grid line=" + s);
         return new GridLine(s.startsWith("span "), Integer.parseInt(s.replace("span ", "")), null, false);
     }
@@ -169,19 +153,23 @@ final class Styles {
         return new TrackBreadth(TrackSizingKind.LENGTH, length(s), 0);
     }
 
+    private static AxisTemplate axis(String s) {
+        Matcher repeated = REPEAT.matcher(s);
+        boolean repeat = repeated.matches() && !repeated.group(2).contains("repeat(");
+        List<GridTrack> pattern = tracks(repeat ? repeated.group(2) : s);
+        AxisTemplate.Builder axis = AxisTemplate.builder();
+        pattern.forEach(axis::track);
+        if (!repeat) return axis.build();
+        int count = Integer.parseInt(repeated.group(1));
+        if (count <= 0 || (long) count * pattern.size() > GridTemplate.MAX_TRACKS)
+            throw new Fixture.Unsupported("grid repetition=" + count);
+        return AxisTemplate.builder().repeat(count, axis.build()).build();
+    }
+
     private static List<GridTrack> tracks(String s) {
         if (s.contains("[") || s.contains("subgrid") || s.contains("auto-fit") || s.contains("auto-fill"))
             throw new Fixture.Unsupported("grid tracks=" + s);
         List<GridTrack> result = new ArrayList<>();
-        Matcher repeated = Pattern.compile("repeat\\((\\d+),\\s*(.+)\\)").matcher(s);
-        if (repeated.matches() && !repeated.group(2).contains("repeat(")) {
-            int count = Integer.parseInt(repeated.group(1));
-            List<GridTrack> pattern = tracks(repeated.group(2));
-            if (count <= 0 || (long) count * pattern.size() > GridTemplate.MAX_TRACKS)
-                throw new Fixture.Unsupported("grid repetition=" + count);
-            for (int i = 0; i < count; i++) result.addAll(pattern);
-            return result;
-        }
         Matcher matcher = TRACK.matcher(s);
         int cursor = 0;
         while (matcher.find()) {

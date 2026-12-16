@@ -52,19 +52,26 @@ public final class TrackSizing {
         return value == null || !Double.isFinite(value) ? Double.NaN : Math.max(0, value);
     }
 
-    public static int repeatCount(GridAxis rest, GridAxis repeated, double available, double gap, boolean minimum) {
-        if (!Double.isFinite(available) || repeated.tracks.isEmpty()) return 1;
-        double room = available - repeatSize(rest, available) - gap * Math.max(0, rest.tracks.size() - 1);
-        double unit = Math.max(1, repeatSize(repeated, available)) + gap * repeated.tracks.size();
-        double fit = (room + (rest.tracks.isEmpty() ? gap : 0)) / unit;
+    static int repeatCount(AxisTemplate template, double available, double gap, boolean minimum) {
+        if (template.autoRepeat == null || !Double.isFinite(available)) return 1;
+        AxisTemplate unit = template.autoRepeat.pattern;
+        // Charge a gap per track, then restore the single missing outer gap.
+        double room = available + gap - repeatSize(template, available) - gap * template.fixedCount;
+        double size = Math.max(1, repeatSize(unit, available)) + gap * unit.fixedCount;
+        double fit = room / size;
         return Math.max(1, Math.min(MAX_TRACKS, (int) (minimum ? Math.ceil(fit) : Math.floor(fit))));
     }
 
-    private static double repeatSize(GridAxis axis, double basis) {
+    private static double repeatSize(AxisTemplate template, double basis) {
         double sum = 0;
-        for (GridTrack t : axis.tracks) {
-            double min = TrackSizing.fixed(t.min, basis), max = TrackSizing.fixed(t.max, basis);
-            sum += Double.isFinite(max) ? Math.max(Double.isFinite(min) ? min : 0, max) : Double.isFinite(min) ? Math.max(1, min) : 1;
+        for (AxisTemplate.Part part : template.parts) {
+            if (part.track != null) {
+                double min = fixed(part.track.min, basis), max = fixed(part.track.max, basis);
+                sum += Double.isFinite(max) ? Math.max(Double.isFinite(min) ? min : 0, max)
+                        : Double.isFinite(min) ? Math.max(1, min) : 1;
+            } else if (part.pattern != null && part != template.autoRepeat) {
+                sum += part.count * repeatSize(part.pattern, basis);
+            }
         }
         return sum;
     }

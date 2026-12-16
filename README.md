@@ -11,13 +11,13 @@ repositories {
     maven { url = uri('https://maven.sighs.cc/repository/maven-releases/') }
 }
 dependencies {
-    implementation 'com.sighs:apricitylayout:0.4.0'
+    implementation 'com.sighs:apricitylayout:0.5.0'
 }
 ```
 
 ## Package boundaries
 
-Start with `LayoutTree` and `NodeId` from `com.sighs.apricitylayout.api`. Import styles, geometry, measurements, text and scrolling from the subpackages below. Options such as `FlexStyle.Wrap`, `GridStyle.TrackSize` and `InlineContent.WhiteSpace` are defined with the types they configure. `Alignment` is shared by Flex and Grid.
+Start with `LayoutTree` and `NodeId` from `com.sighs.apricitylayout.api`. Import styles, geometry, measurements, text and scrolling from the subpackages below. Options such as `FlexStyle.Wrap`, `GridTemplate.GridTrack` and `InlineContent.WhiteSpace` are defined with the types they configure. `Alignment` is shared by Flex and Grid.
 
 | Package under `com.sighs.apricitylayout` | Responsibility |
 | --- | --- |
@@ -143,7 +143,33 @@ The default `ScrollbarStyle.OVERLAY` reserves zero space and still computes the 
 
 See [RetainedLayoutTest](src/test/java/com/sighs/apricitylayout/RetainedLayoutTest.java) and [ScrollLayoutTest](src/test/java/com/sighs/apricitylayout/ScrollLayoutTest.java) for runnable examples.
 
-## Host integration in 0.4.0
+## Grid template migration in 0.5.0
+
+Hosts parse and validate their own style syntax, then pass the resulting track sizes, line names, repeats and placements to `GridTemplate.builder()`. This replaces subclassing `GridTemplate` and defining tracks on `GridStyle`. ApricityLayout expands repeats against the available size during each layout pass, so the same immutable template can be reused when a container changes size.
+
+```java
+import com.sighs.apricitylayout.api.style.Display;
+import com.sighs.apricitylayout.api.style.GridStyle;
+import com.sighs.apricitylayout.api.style.GridTemplate;
+import com.sighs.apricitylayout.api.style.LayoutStyle;
+import com.sighs.apricitylayout.api.style.Length;
+import java.util.Collections;
+
+GridTemplate.AxisTemplate pattern = GridTemplate.AxisTemplate.builder()
+        .lineNames(Collections.singletonList("cell"))
+        .track(GridTemplate.GridTrack.fixed(Length.px(40)))
+        .build();
+GridTemplate.AxisTemplate columns = GridTemplate.AxisTemplate.builder()
+        .autoRepeat(false, pattern)
+        .build();
+GridTemplate template = GridTemplate.builder().columns(columns).build();
+LayoutStyle style = LayoutStyle.builder().display(Display.GRID).template(template)
+        .grid(GridStyle.builder().columnGap(Length.px(10)).build()).build();
+```
+
+For a 40-pixel repeated column with a 10-pixel gap, a 100-pixel container expands to two columns. A 200-pixel container expands to four. `autoRepeat(true, pattern)` marks those tracks for `auto-fit` collapsing after item placement. Fixed `repeat(count, pattern)` and subgrid line groups use the same structured builders.
+
+## Host integration in 0.5.0
 
 Hosts that schedule partial layout can bind a `LayoutSource` and call `resolve(node)` on demand. Supply tree relationships, invalidation versions and the track thicknesses in `LayoutStyle.Builder.scrollbar`. This replaces the old `LayoutSource.gutter` callback. Use `scrollViewport()` for the viewport and `controlContent()` for editable content measured without padding. Hosts constructing results directly can use `LayoutResult.of(origin, metrics, localBaseline, outOfFlow)` with a baseline relative to the content top.
 
